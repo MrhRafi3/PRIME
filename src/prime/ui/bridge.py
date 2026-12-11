@@ -231,6 +231,8 @@ class PrimeUIBridge(QObject):
     requestTranscribe = Signal()
     requestTranscribeSamples = Signal(object)
     requestSttLoad = Signal(str)
+    requestModelSelect = Signal(str)
+    requestToggleChat = Signal()
 
     def __init__(
         self,
@@ -254,6 +256,7 @@ class PrimeUIBridge(QObject):
         self._recording_elapsed_s = 0.0
         self._transcription_preview = ""
         self._voice_error = ""
+        self._show_chat = False
 
         self._app.voice.set_level_callback(self._on_audio_level_from_thread)
         self._app.voice.set_double_clap_callback(self._on_double_clap_from_thread)
@@ -873,6 +876,49 @@ class PrimeUIBridge(QObject):
     def memoryProfile(self) -> str:
         return self._app.config.ai.memory_profile.value
 
+    # ---- Orb appearance properties ----
+    @Property(float, notify=settingsChanged)
+    def orbBrightness(self) -> float:
+        return float(getattr(self._app.config.ai, "orb_brightness", 1.0))
+
+    @Property(float, notify=settingsChanged)
+    def orbAnimationIntensity(self) -> float:
+        return float(getattr(self._app.config.ai, "orb_animation_intensity", 1.0))
+
+    @Property(bool, notify=settingsChanged)
+    def orbParticleVisibility(self) -> bool:
+        return bool(getattr(self._app.config.ai, "orb_particle_visibility", True))
+
+    @Property(float, notify=settingsChanged)
+    def orbAnimationSpeed(self) -> float:
+        return float(getattr(self._app.config.ai, "orb_animation_speed", 1.0))
+
+    @Property(float, notify=settingsChanged)
+    def orbGlowIntensity(self) -> float:
+        return float(getattr(self._app.config.ai, "orb_glow_intensity", 1.0))
+
+    # ---- Model list for selector ----
+    @Property(list, notify=runtimeChanged)
+    def availableModels(self) -> list:
+        models = []
+        for spec in self._app.model_registry.list_catalog():
+            models.append({
+                "display": spec.display_name,
+                "slug": spec.slug,
+            })
+        # Add cloud option if available
+        if self._app.config.ai.cloud_enabled:
+            models.append({
+                "display": f"Nemotron ({self._app.config.ai.cloud_provider})",
+                "slug": self._app.config.ai.cloud_provider,
+            })
+        return models
+
+    # ---- Chat panel visibility ----
+    @Property(bool, notify=settingsChanged)
+    def showChat(self) -> bool:
+        return self._show_chat
+
     @Property(QObject, constant=True)
     def messagesModel(self) -> MessageListModel:
         return self._messages
@@ -1150,6 +1196,27 @@ class PrimeUIBridge(QObject):
             self._voice_error = str(exc)
             self._messages.append_message("PRIME System", str(exc), kind="notice")
         self.runtimeChanged.emit()
+        self.settingsChanged.emit()
+
+    @Slot(str)
+    def selectModel(self, slug: str) -> None:
+        """Select a model from the model selector dropdown."""
+        self._voice_error = ""
+        try:
+            self._app.update_settings(
+                selected_model_slug=slug,
+                persist=True,
+            )
+        except Exception as exc:
+            self._voice_error = str(exc)
+            self._messages.append_message("PRIME System", str(exc), kind="notice")
+        self.runtimeChanged.emit()
+        self.settingsChanged.emit()
+
+    @Slot()
+    def toggleChat(self) -> None:
+        """Toggle the expandable chat panel."""
+        self._show_chat = not self._show_chat
         self.settingsChanged.emit()
 
     @Slot()

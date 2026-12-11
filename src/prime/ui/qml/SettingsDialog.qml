@@ -7,17 +7,13 @@ Popup {
     modal: true
     focus: true
     anchors.centerIn: parent
-    width: 520
-    height: 640
-    padding: 20
+    width: 560
+    height: 860
+    padding: 0
 
-    background: Rectangle {
-        color: "#0A1424"
-        radius: 14
-        border.color: "#1E3A5F"
-        border.width: 1
-    }
-
+    // ------------------------------------------------------------------
+    // Bound properties (must come before child object declarations)
+    // ------------------------------------------------------------------
     property string selectedLang: primeBridge.languageMode
     property string selectedProfile: primeBridge.memoryProfile
     property bool clapChecked: primeBridge.doubleClapEnabled
@@ -32,7 +28,15 @@ Popup {
     property int selectedIdleUnload: primeBridge.idleUnloadSeconds
     property bool loginStartupChecked: primeBridge.launchAtLoginEnabled
     property bool cloudChecked: primeBridge.cloudEnabled
+    property int cloudCooldown: primeBridge.cloudCooldownSeconds
     property bool cloudApiKeyConfigured: primeBridge.cloudApiKeyConfigured
+
+    // Orb appearance
+    property real orbBrightness: primeBridge.orbBrightness
+    property real orbAnimationIntensity: primeBridge.orbAnimationIntensity
+    property bool orbParticleVisibility: primeBridge.orbParticleVisibility
+    property real orbAnimationSpeed: primeBridge.orbAnimationSpeed
+    property real orbGlowIntensity: primeBridge.orbGlowIntensity
 
     onOpened: {
         selectedLang = primeBridge.languageMode
@@ -49,44 +53,75 @@ Popup {
         selectedIdleUnload = primeBridge.idleUnloadSeconds
         loginStartupChecked = primeBridge.launchAtLoginEnabled
         cloudChecked = primeBridge.cloudEnabled
+        cloudCooldown = primeBridge.cloudCooldownSeconds
         cloudApiKeyConfigured = primeBridge.cloudApiKeyConfigured
+
+        orbBrightness = primeBridge.orbBrightness
+        orbAnimationIntensity = primeBridge.orbAnimationIntensity
+        orbParticleVisibility = primeBridge.orbParticleVisibility
+        orbAnimationSpeed = primeBridge.orbAnimationSpeed
+        orbGlowIntensity = primeBridge.orbGlowIntensity
     }
 
+    background: Rectangle {
+        color: "#FFFFFF"
+        radius: 24
+        border.color: "#E2E8F0"
+        border.width: 1
+    }
+
+    // ------------------------------------------------------------------
+    // Header
+    // ------------------------------------------------------------------
     ColumnLayout {
         anchors.fill: parent
-        spacing: 12
+        spacing: 0
 
-        RowLayout {
+        Rectangle {
             Layout.fillWidth: true
-            Text {
-                text: "PRIME SETTINGS"
-                color: "#E2F1FF"
-                font.pixelSize: 15
-                font.weight: Font.DemiBold
-                font.letterSpacing: 2.5
-                Layout.fillWidth: true
-            }
-            Button {
-                text: "Close"
-                onClicked: settingsDialog.close()
-                background: Rectangle {
-                    color: parent.hovered ? "#172A45" : "#0F1D32"
-                    radius: 6
-                    border.color: "#274B7A"
-                    border.width: 1
+            Layout.preferredHeight: 72
+            color: "#F8FAFC"
+
+            RowLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 20
+                anchors.rightMargin: 20
+                spacing: 12
+
+                Text {
+                    text: "SETTINGS"
+                    color: "#0F172A"
+                    font.pixelSize: 15
+                    font.weight: Font.Bold
+                    font.letterSpacing: 1.5
+                    Layout.fillWidth: true
                 }
-                contentItem: Text {
-                    text: parent.text
-                    color: "#94B8DB"
-                    font.pixelSize: 12
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
+
+                Button {
+                    text: "Done"
+                    font.pixelSize: 13
+                    font.weight: Font.Medium
+                    background: Rectangle { color: "transparent"; radius: 8 }
+                    contentItem: Text {
+                        text: "Done"
+                        color: "#22D3EE"
+                        font.pixelSize: 13
+                        font.weight: Font.Medium
+                    }
+                    onClicked: settingsDialog.close()
                 }
             }
         }
 
-        Rectangle { Layout.fillWidth: true; height: 1; color: "#15263E" }
+        Rectangle {
+            Layout.fillWidth: true
+            height: 1
+            color: "#E2E8F0"
+        }
 
+        // ------------------------------------------------------------------
+        // Scrollable settings content
+        // ------------------------------------------------------------------
         ScrollView {
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -94,477 +129,1069 @@ Popup {
             ScrollBar.vertical.policy: ScrollBar.AsNeeded
 
             ColumnLayout {
-                width: settingsDialog.width - 56
-                spacing: 12
+                width: settingsDialog.width - 32
+                spacing: 24
 
-                // Always-On "Hey PRIME" Standby Opt-In
+                // Helper row templates defined inline below
+                // Each row: RowLayout with title column + control
+
+                // ============ GENERAL ============
                 ColumnLayout {
                     Layout.fillWidth: true
-                    spacing: 6
-                    RowLayout {
+                    spacing: 10
+                    Text {
+                        text: "General"
+                        color: "#0F172A"
+                        font.pixelSize: 13
+                        font.weight: Font.Semibold
+                        font.letterSpacing: 0.5
                         Layout.fillWidth: true
-                        spacing: 12
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 2
-                            Text {
-                                text: "Always-On Wake Word ('Hey PRIME', Opt-In)"
-                                color: "#DCEBFF"
-                                font.pixelSize: 13
-                                font.weight: Font.Medium
-                            }
-                            Text {
-                                text: "Disabled by default. Offline sherpa-onnx + Silero VAD in RAM only; zero cloud audio."
-                                color: "#6B86A8"
-                                font.pixelSize: 11
-                                wrapMode: Text.WordWrap
-                                Layout.fillWidth: true
-                            }
-                        }
-                        Switch {
-                            checked: settingsDialog.alwaysOnChecked
-                            onToggled: settingsDialog.alwaysOnChecked = checked
-                        }
                     }
-                    RowLayout {
+                    Text {
+                        text: "Language, appearance, and core behavior"
+                        color: "#64748B"
+                        font.pixelSize: 10
                         Layout.fillWidth: true
-                        spacing: 10
-                        Text {
-                            text: "Wake Threshold " + settingsDialog.selectedWakeThreshold.toFixed(2)
-                            color: "#8FA9C9"
-                            font.pixelSize: 11
-                        }
-                        Slider {
-                            from: 0.10
-                            to: 0.50
-                            stepSize: 0.02
-                            value: settingsDialog.selectedWakeThreshold
-                            onMoved: settingsDialog.selectedWakeThreshold = value
-                            Layout.fillWidth: true
-                        }
                     }
+                    Rectangle { Layout.fillWidth: true; height: 1; color: "#F1F5F9" }
                 }
 
-                // Double-Clap Opt-In
+                // Language Priority
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 12
                     ColumnLayout {
-                        Layout.fillWidth: true
                         spacing: 2
+                        Layout.fillWidth: true
                         Text {
-                            text: "Double-Clap Activation (Opt-In)"
-                            color: "#DCEBFF"
-                            font.pixelSize: 13
+                            text: "Language Priority"
+                            color: "#0F172A"
+                            font.pixelSize: 12
                             font.weight: Font.Medium
+                            Layout.fillWidth: true
                         }
                         Text {
-                            text: "Disabled by default. Local transient analysis only; zero audio saved."
-                            color: "#6B86A8"
-                            font.pixelSize: 11
-                            wrapMode: Text.WordWrap
+                            text: "Choose Prime's preferred language for responses."
+                            color: "#64748B"
+                            font.pixelSize: 9
+                            Layout.fillWidth: true
+                        }
+                    }
+                    Repeater {
+                        model: [
+                            { label: "Bangla + English (bn-en)", value: "bn-en" },
+                            { label: "English Only (en)", value: "en" }
+                        ]
+                        delegate: Button {
+                            required property var modelData
+                            text: modelData.label
+                            checked: modelData.value === settingsDialog.selectedLang
+                            font.pixelSize: 10
+                            font.weight: Font.Medium
+                            background: Rectangle {
+                                color: modelData.value === settingsDialog.selectedLang ? "#E0F2FE" : "#F8FAFC"
+                                radius: 8
+                                border.color: modelData.value === settingsDialog.selectedLang ? "#22D3EE" : "#E2E8F0"
+                                border.width: 1
+                            }
+                            onClicked: settingsDialog.selectedLang = modelData.value
+                        }
+                    }
+                }
+
+                // Memory Profile
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 12
+                    ColumnLayout {
+                        spacing: 2
+                        Layout.fillWidth: true
+                        Text {
+                            text: "Memory Profile"
+                            color: "#0F172A"
+                            font.pixelSize: 12
+                            font.weight: Font.Medium
+                            Layout.fillWidth: true
+                        }
+                        Text {
+                            text: "RAM budget for local AI models on M1 8GB."
+                            color: "#64748B"
+                            font.pixelSize: 9
+                            Layout.fillWidth: true
+                        }
+                    }
+                    Repeater {
+                        model: [
+                            { label: "Eco (2200 MB)", value: "eco" },
+                            { label: "Balanced (3200 MB)", value: "balanced" }
+                        ]
+                        delegate: Button {
+                            required property var modelData
+                            text: modelData.label
+                            checked: modelData.value === settingsDialog.selectedProfile
+                            font.pixelSize: 10
+                            font.weight: Font.Medium
+                            background: Rectangle {
+                                color: modelData.value === settingsDialog.selectedProfile ? "#E0F2FE" : "#F8FAFC"
+                                radius: 8
+                                border.color: modelData.value === settingsDialog.selectedProfile ? "#22D3EE" : "#E2E8F0"
+                                border.width: 1
+                            }
+                            onClicked: settingsDialog.selectedProfile = modelData.value
+                        }
+                    }
+                }
+
+                // ============ AI MODELS ============
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
+                    Text {
+                        text: "AI Models"
+                        color: "#0F172A"
+                        font.pixelSize: 13
+                        font.weight: Font.Semibold
+                        font.letterSpacing: 0.5
+                        Layout.fillWidth: true
+                    }
+                    Text {
+                        text: "Local MLX models and optional cloud inference"
+                        color: "#64748B"
+                        font.pixelSize: 10
+                        Layout.fillWidth: true
+                    }
+                    Rectangle { Layout.fillWidth: true; height: 1; color: "#F1F5F9" }
+                }
+
+                // Local Model
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 12
+                    ColumnLayout {
+                        spacing: 2
+                        Layout.fillWidth: true
+                        Text {
+                            text: "Local Model"
+                            color: "#0F172A"
+                            font.pixelSize: 12
+                            font.weight: Font.Medium
+                            Layout.fillWidth: true
+                        }
+                        Text {
+                            text: "Approved offline MLX model for inference."
+                            color: "#64748B"
+                            font.pixelSize: 9
+                            Layout.fillWidth: true
+                        }
+                    }
+                    Repeater {
+                        model: [
+                            { label: "Qwen 2.5 1.5B (4-bit)", value: "qwen2.5-1.5b-4bit" },
+                            { label: "Qwen 3 1.7B (4-bit)", value: "qwen3-1.7b-4bit" }
+                        ]
+                        delegate: Button {
+                            required property var modelData
+                            text: modelData.label
+                            checked: modelData.value === settingsDialog.selectedModel
+                            font.pixelSize: 10
+                            font.weight: Font.Medium
+                            background: Rectangle {
+                                color: modelData.value === settingsDialog.selectedModel ? "#E0F2FE" : "#F8FAFC"
+                                radius: 8
+                                border.color: modelData.value === settingsDialog.selectedModel ? "#22D3EE" : "#E2E8F0"
+                                border.width: 1
+                            }
+                            onClicked: settingsDialog.selectedModel = modelData.value
+                        }
+                    }
+                }
+
+                // Offline STT Model
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 12
+                    ColumnLayout {
+                        spacing: 2
+                        Layout.fillWidth: true
+                        Text {
+                            text: "Offline STT Model"
+                            color: "#0F172A"
+                            font.pixelSize: 12
+                            font.weight: Font.Medium
+                            Layout.fillWidth: true
+                        }
+                        Text {
+                            text: "Whisper model for speech-to-text."
+                            color: "#64748B"
+                            font.pixelSize: 9
+                            Layout.fillWidth: true
+                        }
+                    }
+                    Repeater {
+                        model: [
+                            { label: "Small q5_1 (fast, English-focused)", value: "whisper-small-q5_1" },
+                            { label: "Large-v3-Turbo q5_0 (Bangla-capable)", value: "whisper-large-v3-turbo-q5_0" }
+                        ]
+                        delegate: Button {
+                            required property var modelData
+                            text: modelData.label
+                            checked: modelData.value === settingsDialog.selectedStt
+                            font.pixelSize: 10
+                            font.weight: Font.Medium
+                            background: Rectangle {
+                                color: modelData.value === settingsDialog.selectedStt ? "#E0F2FE" : "#F8FAFC"
+                                radius: 8
+                                border.color: modelData.value === settingsDialog.selectedStt ? "#22D3EE" : "#E2E8F0"
+                                border.width: 1
+                            }
+                            onClicked: settingsDialog.selectedStt = modelData.value
+                        }
+                    }
+                }
+
+                // ============ VOICE & SPEECH ============
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
+                    Text {
+                        text: "Voice & Speech"
+                        color: "#0F172A"
+                        font.pixelSize: 13
+                        font.weight: Font.Semibold
+                        font.letterSpacing: 0.5
+                        Layout.fillWidth: true
+                    }
+                    Text {
+                        text: "TTS voice, rate, and activation"
+                        color: "#64748B"
+                        font.pixelSize: 10
+                        Layout.fillWidth: true
+                    }
+                    Rectangle { Layout.fillWidth: true; height: 1; color: "#F1F5F9" }
+                }
+
+                // Text-to-Speech toggle
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 12
+                    ColumnLayout {
+                        spacing: 2
+                        Layout.fillWidth: true
+                        Text {
+                            text: "Text-to-Speech"
+                            color: "#0F172A"
+                            font.pixelSize: 12
+                            font.weight: Font.Medium
+                            Layout.fillWidth: true
+                        }
+                        Text {
+                            text: "Speak AI replies aloud using macOS AVSpeech."
+                            color: "#64748B"
+                            font.pixelSize: 9
+                            Layout.fillWidth: true
+                        }
+                    }
+                    Switch {
+                        checked: settingsDialog.ttsChecked
+                        onCheckedChanged: settingsDialog.ttsChecked = checked
+                    }
+                }
+
+                // English Voice
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 12
+                    ColumnLayout {
+                        spacing: 2
+                        Layout.fillWidth: true
+                        Text {
+                            text: "English Voice"
+                            color: "#0F172A"
+                            font.pixelSize: 12
+                            font.weight: Font.Medium
+                            Layout.fillWidth: true
+                        }
+                        Text {
+                            text: "TTS voice for English responses."
+                            color: "#64748B"
+                            font.pixelSize: 9
+                            Layout.fillWidth: true
+                        }
+                    }
+                    Repeater {
+                        model: ["Daniel", "Samantha", "Rishi"]
+                        delegate: Button {
+                            required property string modelData
+                            text: modelData
+                            checked: modelData === settingsDialog.selectedEnglishVoice
+                            font.pixelSize: 10
+                            font.weight: Font.Medium
+                            background: Rectangle {
+                                color: modelData === settingsDialog.selectedEnglishVoice ? "#E0F2FE" : "#F8FAFC"
+                                radius: 8
+                                border.color: modelData === settingsDialog.selectedEnglishVoice ? "#22D3EE" : "#E2E8F0"
+                                border.width: 1
+                            }
+                            onClicked: settingsDialog.selectedEnglishVoice = modelData
+                        }
+                    }
+                }
+
+                // TTS Rate
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 12
+                    ColumnLayout {
+                        spacing: 2
+                        Layout.fillWidth: true
+                        Text {
+                            text: "TTS Rate"
+                            color: "#0F172A"
+                            font.pixelSize: 12
+                            font.weight: Font.Medium
+                            Layout.fillWidth: true
+                        }
+                        Text {
+                            text: "Speech speed multiplier."
+                            color: "#64748B"
+                            font.pixelSize: 9
+                            Layout.fillWidth: true
+                        }
+                    }
+                    Slider {
+                        Layout.fillWidth: true
+                        from: 0.1
+                        to: 1.0
+                        stepSize: 0.05
+                        value: settingsDialog.selectedTtsRate
+                        onValueChanged: settingsDialog.selectedTtsRate = value
+                    }
+                    Text {
+                        text: settingsDialog.selectedTtsRate.toFixed(2)
+                        color: "#22D3EE"
+                        font.pixelSize: 10
+                        font.weight: Font.Medium
+                        width: 40
+                    }
+                }
+
+                // TTS Volume
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 12
+                    ColumnLayout {
+                        spacing: 2
+                        Layout.fillWidth: true
+                        Text {
+                            text: "TTS Volume"
+                            color: "#0F172A"
+                            font.pixelSize: 12
+                            font.weight: Font.Medium
+                            Layout.fillWidth: true
+                        }
+                        Text {
+                            text: "Output volume level."
+                            color: "#64748B"
+                            font.pixelSize: 9
+                            Layout.fillWidth: true
+                        }
+                    }
+                    Slider {
+                        Layout.fillWidth: true
+                        from: 0.0
+                        to: 1.0
+                        stepSize: 0.05
+                        value: settingsDialog.selectedTtsVolume
+                        onValueChanged: settingsDialog.selectedTtsVolume = value
+                    }
+                    Text {
+                        text: (settingsDialog.selectedTtsVolume * 100).toFixed(0) + "%"
+                        color: "#22D3EE"
+                        font.pixelSize: 10
+                        font.weight: Font.Medium
+                        width: 40
+                    }
+                }
+
+                // Double-Clap Activation
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 12
+                    ColumnLayout {
+                        spacing: 2
+                        Layout.fillWidth: true
+                        Text {
+                            text: "Double-Clap Activation"
+                            color: "#0F172A"
+                            font.pixelSize: 12
+                            font.weight: Font.Medium
+                            Layout.fillWidth: true
+                        }
+                        Text {
+                            text: "Opt-in. Detect two sharp hand claps to activate."
+                            color: "#64748B"
+                            font.pixelSize: 9
                             Layout.fillWidth: true
                         }
                     }
                     Switch {
                         checked: settingsDialog.clapChecked
-                        onToggled: settingsDialog.clapChecked = checked
+                        onCheckedChanged: settingsDialog.clapChecked = checked
                     }
                 }
 
-                // macOS Login LaunchAgent Opt-In
+                // ============ AVATAR / ORB ============
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
+                    Text {
+                        text: "Avatar / Orb"
+                        color: "#0F172A"
+                        font.pixelSize: 13
+                        font.weight: Font.Semibold
+                        font.letterSpacing: 0.5
+                        Layout.fillWidth: true
+                    }
+                    Text {
+                        text: "Customize Prime's holographic orb appearance"
+                        color: "#64748B"
+                        font.pixelSize: 10
+                        Layout.fillWidth: true
+                    }
+                    Rectangle { Layout.fillWidth: true; height: 1; color: "#F1F5F9" }
+                }
+
+                // Orb Brightness
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 12
                     ColumnLayout {
-                        Layout.fillWidth: true
                         spacing: 2
+                        Layout.fillWidth: true
                         Text {
-                            text: "Start PRIME at macOS Login (User LaunchAgent)"
-                            color: "#DCEBFF"
-                            font.pixelSize: 13
+                            text: "Orb Brightness"
+                            color: "#0F172A"
+                            font.pixelSize: 12
                             font.weight: Font.Medium
+                            Layout.fillWidth: true
                         }
                         Text {
-                            text: "Status: " + primeBridge.launchAgentStatusText + " • User Aqua session only (no root)."
-                            color: "#6B86A8"
-                            font.pixelSize: 11
-                            wrapMode: Text.WordWrap
+                            text: "Overall brightness of the holographic orb."
+                            color: "#64748B"
+                            font.pixelSize: 9
+                            Layout.fillWidth: true
+                        }
+                    }
+                    Slider {
+                        Layout.fillWidth: true
+                        from: 0.0
+                        to: 2.0
+                        stepSize: 0.1
+                        value: settingsDialog.orbBrightness
+                        onValueChanged: settingsDialog.orbBrightness = value
+                    }
+                    Text {
+                        text: settingsDialog.orbBrightness.toFixed(1)
+                        color: "#22D3EE"
+                        font.pixelSize: 10
+                        font.weight: Font.Medium
+                        width: 40
+                    }
+                }
+
+                // Animation Intensity
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 12
+                    ColumnLayout {
+                        spacing: 2
+                        Layout.fillWidth: true
+                        Text {
+                            text: "Animation Intensity"
+                            color: "#0F172A"
+                            font.pixelSize: 12
+                            font.weight: Font.Medium
+                            Layout.fillWidth: true
+                        }
+                        Text {
+                            text: "Strength of orb breathing and movement."
+                            color: "#64748B"
+                            font.pixelSize: 9
+                            Layout.fillWidth: true
+                        }
+                    }
+                    Slider {
+                        Layout.fillWidth: true
+                        from: 0.0
+                        to: 2.0
+                        stepSize: 0.1
+                        value: settingsDialog.orbAnimationIntensity
+                        onValueChanged: settingsDialog.orbAnimationIntensity = value
+                    }
+                    Text {
+                        text: settingsDialog.orbAnimationIntensity.toFixed(1)
+                        color: "#22D3EE"
+                        font.pixelSize: 10
+                        font.weight: Font.Medium
+                        width: 40
+                    }
+                }
+
+                // Animation Speed
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 12
+                    ColumnLayout {
+                        spacing: 2
+                        Layout.fillWidth: true
+                        Text {
+                            text: "Animation Speed"
+                            color: "#0F172A"
+                            font.pixelSize: 12
+                            font.weight: Font.Medium
+                            Layout.fillWidth: true
+                        }
+                        Text {
+                            text: "Speed multiplier for orb animations."
+                            color: "#64748B"
+                            font.pixelSize: 9
+                            Layout.fillWidth: true
+                        }
+                    }
+                    Slider {
+                        Layout.fillWidth: true
+                        from: 0.1
+                        to: 5.0
+                        stepSize: 0.1
+                        value: settingsDialog.orbAnimationSpeed
+                        onValueChanged: settingsDialog.orbAnimationSpeed = value
+                    }
+                    Text {
+                        text: settingsDialog.orbAnimationSpeed.toFixed(1) + "x"
+                        color: "#22D3EE"
+                        font.pixelSize: 10
+                        font.weight: Font.Medium
+                        width: 40
+                    }
+                }
+
+                // Glow Intensity
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 12
+                    ColumnLayout {
+                        spacing: 2
+                        Layout.fillWidth: true
+                        Text {
+                            text: "Glow Intensity"
+                            color: "#0F172A"
+                            font.pixelSize: 12
+                            font.weight: Font.Medium
+                            Layout.fillWidth: true
+                        }
+                        Text {
+                            text: "Strength of outer glow layers."
+                            color: "#64748B"
+                            font.pixelSize: 9
+                            Layout.fillWidth: true
+                        }
+                    }
+                    Slider {
+                        Layout.fillWidth: true
+                        from: 0.0
+                        to: 2.0
+                        stepSize: 0.1
+                        value: settingsDialog.orbGlowIntensity
+                        onValueChanged: settingsDialog.orbGlowIntensity = value
+                    }
+                    Text {
+                        text: settingsDialog.orbGlowIntensity.toFixed(1)
+                        color: "#22D3EE"
+                        font.pixelSize: 10
+                        font.weight: Font.Medium
+                        width: 40
+                    }
+                }
+
+                // Floating Particles
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 12
+                    ColumnLayout {
+                        spacing: 2
+                        Layout.fillWidth: true
+                        Text {
+                            text: "Floating Particles"
+                            color: "#0F172A"
+                            font.pixelSize: 12
+                            font.weight: Font.Medium
+                            Layout.fillWidth: true
+                        }
+                        Text {
+                            text: "Show subtle particles orbiting the orb."
+                            color: "#64748B"
+                            font.pixelSize: 9
+                            Layout.fillWidth: true
+                        }
+                    }
+                    Switch {
+                        checked: settingsDialog.orbParticleVisibility
+                        onCheckedChanged: settingsDialog.orbParticleVisibility = checked
+                    }
+                }
+
+                // ============ PRIVACY & SECURITY ============
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
+                    Text {
+                        text: "Privacy & Security"
+                        color: "#0F172A"
+                        font.pixelSize: 13
+                        font.weight: Font.Semibold
+                        font.letterSpacing: 0.5
+                        Layout.fillWidth: true
+                    }
+                    Text {
+                        text: "Microphone, wake word, and data"
+                        color: "#64748B"
+                        font.pixelSize: 10
+                        Layout.fillWidth: true
+                    }
+                    Rectangle { Layout.fillWidth: true; height: 1; color: "#F1F5F9" }
+                }
+
+                // Always-On Wake Word
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 12
+                    ColumnLayout {
+                        spacing: 2
+                        Layout.fillWidth: true
+                        Text {
+                            text: "Always-On Wake Word"
+                            color: "#0F172A"
+                            font.pixelSize: 12
+                            font.weight: Font.Medium
+                            Layout.fillWidth: true
+                        }
+                        Text {
+                            text: "Opt-in. Offline 'Hey PRIME' detection. Requires microphone permission."
+                            color: "#64748B"
+                            font.pixelSize: 9
+                            Layout.fillWidth: true
+                        }
+                    }
+                    Switch {
+                        checked: settingsDialog.alwaysOnChecked
+                        onCheckedChanged: settingsDialog.alwaysOnChecked = checked
+                    }
+                }
+
+                // Wake Threshold
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 12
+                    ColumnLayout {
+                        spacing: 2
+                        Layout.fillWidth: true
+                        Text {
+                            text: "Wake Threshold"
+                            color: "#0F172A"
+                            font.pixelSize: 12
+                            font.weight: Font.Medium
+                            Layout.fillWidth: true
+                        }
+                        Text {
+                            text: "Sensitivity for 'Hey PRIME' detection."
+                            color: "#64748B"
+                            font.pixelSize: 9
+                            Layout.fillWidth: true
+                        }
+                    }
+                    Slider {
+                        Layout.fillWidth: true
+                        from: 0.10
+                        to: 0.50
+                        stepSize: 0.02
+                        value: settingsDialog.selectedWakeThreshold
+                        onValueChanged: settingsDialog.selectedWakeThreshold = value
+                    }
+                    Text {
+                        text: settingsDialog.selectedWakeThreshold.toFixed(2)
+                        color: "#22D3EE"
+                        font.pixelSize: 10
+                        font.weight: Font.Medium
+                        width: 40
+                    }
+                }
+
+                // Launch at Login
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 12
+                    ColumnLayout {
+                        spacing: 2
+                        Layout.fillWidth: true
+                        Text {
+                            text: "Launch at Login"
+                            color: "#0F172A"
+                            font.pixelSize: 12
+                            font.weight: Font.Medium
+                            Layout.fillWidth: true
+                        }
+                        Text {
+                            text: "Start Prime automatically when you log in to macOS."
+                            color: "#64748B"
+                            font.pixelSize: 9
                             Layout.fillWidth: true
                         }
                     }
                     Switch {
                         checked: settingsDialog.loginStartupChecked
-                        onToggled: settingsDialog.loginStartupChecked = checked
+                        onCheckedChanged: settingsDialog.loginStartupChecked = checked
                     }
                 }
 
-                // Language Priority
-                ColumnLayout {
+                // Privacy Mute
+                RowLayout {
                     Layout.fillWidth: true
-                    spacing: 6
-                    Text {
-                        text: "Language Priority"
-                        color: "#DCEBFF"
-                        font.pixelSize: 13
-                        font.weight: Font.Medium
-                    }
-                    RowLayout {
-                        spacing: 8
-                        Repeater {
-                            model: [
-                                { label: "Bangla + English (bn-en)", value: "bn-en" },
-                                { label: "English Only (en)", value: "en" }
-                            ]
-                            delegate: Button {
-                                required property var modelData
-                                text: modelData.label
-                                onClicked: settingsDialog.selectedLang = modelData.value
-                                background: Rectangle {
-                                    color: settingsDialog.selectedLang === modelData.value ? "#0E3352" : "#0E1A2B"
-                                    radius: 6
-                                    border.color: settingsDialog.selectedLang === modelData.value ? "#38BDF8" : "#1E3352"
-                                    border.width: 1
-                                }
-                                contentItem: Text {
-                                    text: parent.text
-                                    color: settingsDialog.selectedLang === modelData.value ? "#E2F1FF" : "#8FA9C9"
-                                    font.pixelSize: 11
-                                    leftPadding: 8
-                                    rightPadding: 8
-                                    horizontalAlignment: Text.AlignHCenter
-                                    verticalAlignment: Text.AlignVCenter
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Offline STT Model Selection
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 6
-                    Text {
-                        text: "Offline Whisper STT Model"
-                        color: "#DCEBFF"
-                        font.pixelSize: 13
-                        font.weight: Font.Medium
-                    }
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 8
-                        Repeater {
-                            model: [
-                                { label: "Small q5_1 (181 MB)", value: "whisper-small-q5_1" },
-                                { label: "Large-v3-Turbo q5_0 (547 MB)", value: "whisper-large-v3-turbo-q5_0" }
-                            ]
-                            delegate: Button {
-                                required property var modelData
-                                Layout.fillWidth: true
-                                text: modelData.label
-                                onClicked: settingsDialog.selectedStt = modelData.value
-                                background: Rectangle {
-                                    color: settingsDialog.selectedStt === modelData.value ? "#0E3352" : "#0E1A2B"
-                                    radius: 6
-                                    border.color: settingsDialog.selectedStt === modelData.value ? "#38BDF8" : "#1E3352"
-                                    border.width: 1
-                                }
-                                contentItem: Text {
-                                    text: parent.text
-                                    color: settingsDialog.selectedStt === modelData.value ? "#E2F1FF" : "#8FA9C9"
-                                    font.pixelSize: 11
-                                    leftPadding: 8
-                                    rightPadding: 8
-                                    horizontalAlignment: Text.AlignHCenter
-                                    verticalAlignment: Text.AlignVCenter
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Offline TTS Controls
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 6
-                    RowLayout {
+                    spacing: 12
+                    ColumnLayout {
+                        spacing: 2
                         Layout.fillWidth: true
                         Text {
-                            text: "Offline Voice Output (AVSpeechSynthesizer)"
-                            color: "#DCEBFF"
-                            font.pixelSize: 13
+                            text: "Privacy Mute"
+                            color: "#0F172A"
+                            font.pixelSize: 12
                             font.weight: Font.Medium
                             Layout.fillWidth: true
                         }
-                        Switch {
-                            checked: settingsDialog.ttsChecked
-                            onToggled: settingsDialog.ttsChecked = checked
-                        }
-                    }
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 6
-                        Text { text: "English Voice:"; color: "#8FA9C9"; font.pixelSize: 11 }
-                        Repeater {
-                            model: ["Daniel", "Samantha", "Rishi"]
-                            delegate: Button {
-                                required property string modelData
-                                text: modelData
-                                onClicked: settingsDialog.selectedEnglishVoice = modelData
-                                background: Rectangle {
-                                    color: settingsDialog.selectedEnglishVoice === modelData ? "#0E3352" : "#0E1A2B"
-                                    radius: 5
-                                    border.color: settingsDialog.selectedEnglishVoice === modelData ? "#38BDF8" : "#1E3352"
-                                    border.width: 1
-                                }
-                                contentItem: Text {
-                                    text: parent.text
-                                    color: settingsDialog.selectedEnglishVoice === modelData ? "#E2F1FF" : "#8FA9C9"
-                                    font.pixelSize: 11
-                                    leftPadding: 8
-                                    rightPadding: 8
-                                    horizontalAlignment: Text.AlignHCenter
-                                    verticalAlignment: Text.AlignVCenter
-                                }
-                            }
-                        }
-                        Item { Layout.fillWidth: true }
-                        Text { text: "Bangla: Piya"; color: "#57B894"; font.pixelSize: 11 }
-                    }
-                    RowLayout {
-                        Layout.fillWidth: true
-                        spacing: 12
-                        Text { text: "Rate " + settingsDialog.selectedTtsRate.toFixed(2); color: "#8FA9C9"; font.pixelSize: 11 }
-                        Slider {
-                            from: 0.2
-                            to: 0.85
-                            value: settingsDialog.selectedTtsRate
-                            onMoved: settingsDialog.selectedTtsRate = value
-                            Layout.fillWidth: true
-                        }
-                        Text { text: "Vol " + Math.round(settingsDialog.selectedTtsVolume * 100) + "%"; color: "#8FA9C9"; font.pixelSize: 11 }
-                        Slider {
-                            from: 0.0
-                            to: 1.0
-                            value: settingsDialog.selectedTtsVolume
-                            onMoved: settingsDialog.selectedTtsVolume = value
+                        Text {
+                            text: "Instantly disable microphone and stop all audio monitoring."
+                            color: "#64748B"
+                            font.pixelSize: 9
                             Layout.fillWidth: true
                         }
                     }
+                    Switch {
+                        checked: primeBridge.privacyMuted
+                        onCheckedChanged: primeBridge.togglePrivacyMute()
+                    }
                 }
 
-                // Local MLX LLM & Memory Auto-Unload
+                // ============ CLOUD (OPTIONAL) ============
                 ColumnLayout {
                     Layout.fillWidth: true
-                    spacing: 6
+                    spacing: 10
                     Text {
-                        text: "Local MLX LLM & M1 Memory Budget"
-                        color: "#DCEBFF"
+                        text: "Cloud (Optional)"
+                        color: "#0F172A"
                         font.pixelSize: 13
-                        font.weight: Font.Medium
-                    }
-                    RowLayout {
+                        font.weight: Font.Semibold
+                        font.letterSpacing: 0.5
                         Layout.fillWidth: true
-                        spacing: 8
-                        Repeater {
-                            model: [
-                                { label: "Qwen 2.5 1.5B (4-bit)", value: "qwen2.5-1.5b-4bit" },
-                                { label: "Qwen 3 1.7B (4-bit)", value: "qwen3-1.7b-4bit" }
-                            ]
-                            delegate: Button {
-                                required property var modelData
-                                Layout.fillWidth: true
-                                text: modelData.label
-                                onClicked: settingsDialog.selectedModel = modelData.value
-                                background: Rectangle {
-                                    color: settingsDialog.selectedModel === modelData.value ? "#0E3352" : "#0E1A2B"
-                                    radius: 6
-                                    border.color: settingsDialog.selectedModel === modelData.value ? "#38BDF8" : "#1E3352"
-                                    border.width: 1
-                                }
-                                contentItem: Text {
-                                    text: parent.text
-                                    color: settingsDialog.selectedModel === modelData.value ? "#E2F1FF" : "#8FA9C9"
-                                    font.pixelSize: 11
-                                    leftPadding: 8
-                                    rightPadding: 8
-                                    horizontalAlignment: Text.AlignHCenter
-                                    verticalAlignment: Text.AlignVCenter
-                                }
-                            }
+                    }
+                    Text {
+                        text: "Nemotron via LiteLLM — opt-in only"
+                        color: "#64748B"
+                        font.pixelSize: 10
+                        Layout.fillWidth: true
+                    }
+                    Rectangle { Layout.fillWidth: true; height: 1; color: "#F1F5F9" }
+                }
+
+                // Enable Nemotron Cloud
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 12
+                    ColumnLayout {
+                        spacing: 2
+                        Layout.fillWidth: true
+                        Text {
+                            text: "Enable Nemotron Cloud"
+                            color: "#0F172A"
+                            font.pixelSize: 12
+                            font.weight: Font.Medium
+                            Layout.fillWidth: true
+                        }
+                        Text {
+                            text: "Opt-in only. Falls back to local Qwen MLX on quota/network failure. API key never logged."
+                            color: "#64748B"
+                            font.pixelSize: 9
+                            Layout.fillWidth: true
                         }
                     }
-                    RowLayout {
-                        spacing: 8
-                        Repeater {
-                            model: [
-                                { label: "Eco (2200 MB)", value: "eco" },
-                                { label: "Balanced (3200 MB)", value: "balanced" }
-                            ]
-                            delegate: Button {
-                                required property var modelData
-                                text: modelData.label
-                                onClicked: settingsDialog.selectedProfile = modelData.value
-                                background: Rectangle {
-                                    color: settingsDialog.selectedProfile === modelData.value ? "#0E3352" : "#0E1A2B"
-                                    radius: 6
-                                    border.color: settingsDialog.selectedProfile === modelData.value ? "#38BDF8" : "#1E3352"
-                                    border.width: 1
-                                }
-                                contentItem: Text {
-                                    text: parent.text
-                                    color: settingsDialog.selectedProfile === modelData.value ? "#E2F1FF" : "#8FA9C9"
-                                    font.pixelSize: 11
-                                    leftPadding: 8
-                                    rightPadding: 8
-                                    horizontalAlignment: Text.AlignHCenter
-                                    verticalAlignment: Text.AlignVCenter
-                                }
-                            }
+                    Switch {
+                        checked: settingsDialog.cloudChecked
+                        onCheckedChanged: settingsDialog.cloudChecked = checked
+                    }
+                }
+
+                // Cloud Provider
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 12
+                    ColumnLayout {
+                        spacing: 2
+                        Layout.fillWidth: true
+                        Text {
+                            text: "Provider"
+                            color: "#0F172A"
+                            font.pixelSize: 12
+                            font.weight: Font.Medium
+                            Layout.fillWidth: true
                         }
-                        Item { Layout.fillWidth: true }
-                        Text { text: "Idle Unload:"; color: "#8FA9C9"; font.pixelSize: 11 }
-                        Repeater {
-                            model: [
-                                { label: "2m", value: 120 },
-                                { label: "5m", value: 300 }
-                            ]
-                            delegate: Button {
-                                required property var modelData
-                                text: modelData.label
-                                onClicked: settingsDialog.selectedIdleUnload = modelData.value
-                                background: Rectangle {
-                                    color: settingsDialog.selectedIdleUnload === modelData.value ? "#0E3352" : "#0E1A2B"
-                                    radius: 6
-                                    border.color: settingsDialog.selectedIdleUnload === modelData.value ? "#38BDF8" : "#1E3352"
-                                    border.width: 1
-                                }
-                                contentItem: Text {
-                                    text: parent.text
-                                    color: settingsDialog.selectedIdleUnload === modelData.value ? "#E2F1FF" : "#8FA9C9"
-                                    font.pixelSize: 11
-                                    leftPadding: 8
-                                    rightPadding: 8
-                                    horizontalAlignment: Text.AlignHCenter
-                                    verticalAlignment: Text.AlignVCenter
-                                }
+                        Text {
+                            text: "Cloud inference endpoint."
+                            color: "#64748B"
+                            font.pixelSize: 9
+                            Layout.fillWidth: true
+                        }
+                    }
+                    Repeater {
+                        model: [{ label: "Nemotron (LiteLLM)", value: "nemotron" }]
+                        delegate: Button {
+                            required property var modelData
+                            text: modelData.label
+                            checked: modelData.value === primeBridge.cloudProvider
+                            font.pixelSize: 10
+                            font.weight: Font.Medium
+                            background: Rectangle {
+                                color: modelData.value === primeBridge.cloudProvider ? "#E0F2FE" : "#F8FAFC"
+                                radius: 8
+                                border.color: modelData.value === primeBridge.cloudProvider ? "#22D3EE" : "#E2E8F0"
+                                border.width: 1
                             }
+                            onClicked: {}
                         }
                     }
                 }
+
+                // Cloud Cooldown
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 12
+                    ColumnLayout {
+                        spacing: 2
+                        Layout.fillWidth: true
+                        Text {
+                            text: "Cooldown (seconds)"
+                            color: "#0F172A"
+                            font.pixelSize: 12
+                            font.weight: Font.Medium
+                            Layout.fillWidth: true
+                        }
+                        Text {
+                            text: "Seconds before cloud provider retries after failure."
+                            color: "#64748B"
+                            font.pixelSize: 9
+                            Layout.fillWidth: true
+                        }
+                    }
+                    Slider {
+                        Layout.fillWidth: true
+                        from: 30
+                        to: 600
+                        stepSize: 10
+                        value: settingsDialog.cloudCooldown
+                        onValueChanged: settingsDialog.cloudCooldown = value
+                    }
+                    Text {
+                        text: settingsDialog.cloudCooldown.toFixed(0) + "s"
+                        color: "#22D3EE"
+                        font.pixelSize: 10
+                        font.weight: Font.Medium
+                        width: 40
+                    }
+                }
+
+                // API Key Status
+                Text {
+                    text: settingsDialog.cloudApiKeyConfigured
+                        ? "API key configured in PRIME_NEMOTRON_API_KEY environment variable."
+                        : "API key not found. Set PRIME_NEMOTRON_API_KEY to enable cloud inference."
+                    color: settingsDialog.cloudApiKeyConfigured ? "#10B981" : "#F59E0B"
+                    font.pixelSize: 11
+                    wrapMode: Text.WordWrap
+                    Layout.fillWidth: true
+                }
+
+                // ============ MEMORY ============
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
+                    Text {
+                        text: "Memory"
+                        color: "#0F172A"
+                        font.pixelSize: 13
+                        font.weight: Font.Semibold
+                        font.letterSpacing: 0.5
+                        Layout.fillWidth: true
+                    }
+                    Text {
+                        text: "Conversation memory and idle unload"
+                        color: "#64748B"
+                        font.pixelSize: 10
+                        Layout.fillWidth: true
+                    }
+                    Rectangle { Layout.fillWidth: true; height: 1; color: "#F1F5F9" }
+                }
+
+                // Idle Unload
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 12
+                    ColumnLayout {
+                        spacing: 2
+                        Layout.fillWidth: true
+                        Text {
+                            text: "Idle Unload (seconds)"
+                            color: "#0F172A"
+                            font.pixelSize: 12
+                            font.weight: Font.Medium
+                            Layout.fillWidth: true
+                        }
+                        Text {
+                            text: "Local models unload from memory after this many seconds of inactivity."
+                            color: "#64748B"
+                            font.pixelSize: 9
+                            Layout.fillWidth: true
+                        }
+                    }
+                    Slider {
+                        Layout.fillWidth: true
+                        from: 30
+                        to: 600
+                        stepSize: 10
+                        value: settingsDialog.selectedIdleUnload
+                        onValueChanged: settingsDialog.selectedIdleUnload = value
+                    }
+                    Text {
+                        text: settingsDialog.selectedIdleUnload.toFixed(0) + "s"
+                        color: "#22D3EE"
+                        font.pixelSize: 10
+                        font.weight: Font.Medium
+                        width: 40
+                    }
+                }
+
+                // ============ ABOUT ============
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
+                    Text {
+                        text: "About Prime"
+                        color: "#0F172A"
+                        font.pixelSize: 13
+                        font.weight: Font.Semibold
+                        font.letterSpacing: 0.5
+                        Layout.fillWidth: true
+                    }
+                    Text {
+                        text: "Version and creator information"
+                        color: "#64748B"
+                        font.pixelSize: 10
+                        Layout.fillWidth: true
+                    }
+                    Rectangle { Layout.fillWidth: true; height: 1; color: "#F1F5F9" }
+                }
+
+                // Version
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 12
+                    Text {
+                        text: "Version"
+                        color: "#64748B"
+                        font.pixelSize: 12
+                        font.weight: Font.Medium
+                    }
+                    Item { Layout.fillWidth: true }
+                    Text {
+                        text: "v" + primeBridge.versionText
+                        color: "#0F172A"
+                        font.pixelSize: 12
+                        font.weight: Font.Medium
+                    }
+                }
+
+                // Creator
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 12
+                    Text {
+                        text: "Creator"
+                        color: "#64748B"
+                        font.pixelSize: 12
+                        font.weight: Font.Medium
+                    }
+                    Item { Layout.fillWidth: true }
+                    Text {
+                        text: "Mrh Rafi"
+                        color: "#0F172A"
+                        font.pixelSize: 12
+                        font.weight: Font.Bold
+                    }
+                }
+
+                Item { Layout.fillHeight: true }
             }
         }
 
-        Rectangle { Layout.fillWidth: true; height: 1; color: "#15263E" }
-
-        // Hybrid cloud opt-in (Nemotron via LiteLLM)
-        ColumnLayout {
+        // ------------------------------------------------------------------
+        // Footer: Save button
+        // ------------------------------------------------------------------
+        Rectangle {
             Layout.fillWidth: true
-            spacing: 6
-            Text {
-                text: "Hybrid Cloud Inference (Opt-In)"
-                color: "#DCEBFF"
-                font.pixelSize: 13
-                font.weight: Font.Medium
-            }
-            Text {
-                text: {
-                    if (!cloudApiKeyConfigured)
-                        return "API key not found in PRIME_NEMOTRON_API_KEY environment variable. Set it to enable cloud inference."
-                    return "API key configured in environment. Local Qwen MLX models remain the offline fallback."
-                }
-                color: cloudApiKeyConfigured ? "#57B894" : "#F59E0B"
-                font.pixelSize: 11
-                wrapMode: Text.WordWrap
-                Layout.fillWidth: true
-            }
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 12
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 2
-                    Text {
-                        text: "Enable Nemotron Cloud (LiteLLM)"
-                        color: "#DCEBFF"
-                        font.pixelSize: 13
-                        font.weight: Font.Medium
-                    }
-                    Text {
-                        text: "Opt-in only. Automatic fallback to local Qwen MLX on quota/network failure. API key never logged."
-                        color: "#6B86A8"
-                        font.pixelSize: 11
-                        wrapMode: Text.WordWrap
-                        Layout.fillWidth: true
-                    }
-                }
-                Switch {
-                    checked: settingsDialog.cloudChecked
-                    onToggled: settingsDialog.cloudChecked = checked
-                }
-            }
-            RowLayout {
-                Layout.fillWidth: true
-                spacing: 10
-                Text {
-                    text: "Provider: " + primeBridge.cloudProvider + "  •  Cooldown: " + primeBridge.cloudCooldownSeconds + "s"
-                    color: "#8FA9C9"
-                    font.pixelSize: 11
-                    Layout.fillWidth: true
-                }
-                Text {
-                    text: primeBridge.cloudInCooldown ? "IN COOLDOWN" : "READY"
-                    color: primeBridge.cloudInCooldown ? "#F59E0B" : "#34D399"
-                    font.pixelSize: 11
-                    font.weight: Font.DemiBold
-                }
-            }
-        }
+            Layout.preferredHeight: 64
+            color: "#F8FAFC"
 
-        Rectangle { Layout.fillWidth: true; height: 1; color: "#15263E" }
-
-        RowLayout {
-            Layout.fillWidth: true
-            Text {
-                text: "100% local processing. No cloud STT/TTS."
-                color: "#57B894"
-                font.pixelSize: 11
-                Layout.fillWidth: true
-            }
             Button {
-                text: "Save Local Config"
-                onClicked: {
-                    primeBridge.savePhase06Preferences(
-                        settingsDialog.selectedLang,
-                        settingsDialog.selectedProfile,
-                        settingsDialog.clapChecked,
-                        settingsDialog.selectedModel,
-                        settingsDialog.selectedStt,
-                        settingsDialog.ttsChecked,
-                        settingsDialog.selectedEnglishVoice,
-                        settingsDialog.selectedTtsRate,
-                        settingsDialog.selectedTtsVolume,
-                        settingsDialog.alwaysOnChecked,
-                        settingsDialog.selectedWakeThreshold,
-                        settingsDialog.selectedIdleUnload,
-                        settingsDialog.loginStartupChecked,
-                        settingsDialog.cloudChecked
-                    )
-                    settingsDialog.close()
-                }
+                anchors.centerIn: parent
+                text: "Save Settings"
+                font.pixelSize: 14
+                font.weight: Font.Semibold
+                width: 200
+                height: 44
                 background: Rectangle {
-                    color: parent.hovered ? "#0284C7" : "#0369A1"
-                    radius: 7
+                    color: parent.hovered ? "#0F9EDD" : "#22D3EE"
+                    radius: 12
                 }
                 contentItem: Text {
-                    text: parent.text
+                    text: "Save Settings"
                     color: "#FFFFFF"
-                    font.pixelSize: 12
-                    font.weight: Font.Medium
-                    leftPadding: 14
-                    rightPadding: 14
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
+                    font.pixelSize: 14
+                    font.weight: Font.Semibold
+                }
+                onClicked: {
+                    primeBridge.savePhase06Preferences(
+                        selectedLang,
+                        selectedProfile,
+                        clapChecked,
+                        selectedModel,
+                        selectedStt,
+                        ttsChecked,
+                        selectedEnglishVoice,
+                        selectedTtsRate,
+                        selectedTtsVolume,
+                        alwaysOnChecked,
+                        selectedWakeThreshold,
+                        selectedIdleUnload,
+                        loginStartupChecked,
+                        cloudChecked
+                    )
+                    // Persist orb settings
+                    primeBridge._app.update_settings(
+                        orb_brightness=orbBrightness,
+                        orb_animation_intensity=orbAnimationIntensity,
+                        orb_particle_visibility=orbParticleVisibility,
+                        orb_animation_speed=orbAnimationSpeed,
+                        orb_glow_intensity=orbGlowIntensity,
+                        persist=True,
+                    )
+                    primeBridge.settingsChanged.emit()
+                    settingsDialog.close()
                 }
             }
         }

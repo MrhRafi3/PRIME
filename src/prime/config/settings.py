@@ -213,6 +213,12 @@ class HardwareAIConfig:
     cloud_base_url: str | None = None
     cloud_cooldown_seconds: int = 300
     cloud_timeout_seconds: int = 30
+    # Orb appearance (user-customizable holographic orb)
+    orb_brightness: float = 1.0
+    orb_animation_intensity: float = 1.0
+    orb_particle_visibility: bool = True
+    orb_animation_speed: float = 1.0
+    orb_glow_intensity: float = 1.0
 
     def __post_init__(self) -> None:
         if not self.local_only:
@@ -229,6 +235,14 @@ class HardwareAIConfig:
             raise ConfigError("cloud_cooldown_seconds must be >= 30.")
         if self.cloud_timeout_seconds < 5:
             raise ConfigError("cloud_timeout_seconds must be >= 5.")
+        if self.orb_brightness < 0.0 or self.orb_brightness > 2.0:
+            raise ConfigError("orb_brightness must be between 0.0 and 2.0.")
+        if self.orb_animation_intensity < 0.0 or self.orb_animation_intensity > 2.0:
+            raise ConfigError("orb_animation_intensity must be between 0.0 and 2.0.")
+        if self.orb_animation_speed < 0.1 or self.orb_animation_speed > 5.0:
+            raise ConfigError("orb_animation_speed must be between 0.1 and 5.0.")
+        if self.orb_glow_intensity < 0.0 or self.orb_glow_intensity > 2.0:
+            raise ConfigError("orb_glow_intensity must be between 0.0 and 2.0.")
 
 
 @dataclass(frozen=True, slots=True)
@@ -344,6 +358,12 @@ class PrimeConfig:
                 "cloud_api_key_configured": bool(
                     os.environ.get(self.ai.cloud_api_key_env, "").strip()
                 ),
+                # Orb appearance settings
+                "orb_brightness": self.ai.orb_brightness,
+                "orb_animation_intensity": self.ai.orb_animation_intensity,
+                "orb_particle_visibility": self.ai.orb_particle_visibility,
+                "orb_animation_speed": self.ai.orb_animation_speed,
+                "orb_glow_intensity": self.ai.orb_glow_intensity,
             },
             "security": {
                 "require_tier2_confirmation": self.security.require_tier2_confirmation,
@@ -583,6 +603,31 @@ def load_config(
             "ai.cloud_timeout_seconds",
             5,
         ),
+        orb_brightness=_parse_float(
+            environ.get("PRIME_ORB_BRIGHTNESS") or ai_sec.get("orb_brightness", 1.0),
+            "ai.orb_brightness",
+            0.0,
+        ),
+        orb_animation_intensity=_parse_float(
+            environ.get("PRIME_ORB_ANIMATION_INTENSITY")
+            or ai_sec.get("orb_animation_intensity", 1.0),
+            "ai.orb_animation_intensity",
+            0.0,
+        ),
+        orb_particle_visibility=_parse_bool(
+            ai_sec.get("orb_particle_visibility", True), "ai.orb_particle_visibility"
+        ),
+        orb_animation_speed=_parse_float(
+            environ.get("PRIME_ORB_ANIMATION_SPEED")
+            or ai_sec.get("orb_animation_speed", 1.0),
+            "ai.orb_animation_speed",
+            0.1,
+        ),
+        orb_glow_intensity=_parse_float(
+            environ.get("PRIME_ORB_GLOW_INTENSITY") or ai_sec.get("orb_glow_intensity", 1.0),
+            "ai.orb_glow_intensity",
+            0.0,
+        ),
     )
 
     sec_sec = _merge_section(file_data, "security")
@@ -710,6 +755,13 @@ def save_config_toml(config: PrimeConfig, path: Path | None = None) -> Path:
         ),
         f"cloud_cooldown_seconds = {config.ai.cloud_cooldown_seconds}",
         f"cloud_timeout_seconds = {config.ai.cloud_timeout_seconds}",
+        "",
+        # Orb appearance settings
+        f"orb_brightness = {config.ai.orb_brightness}",
+        f"orb_animation_intensity = {config.ai.orb_animation_intensity}",
+        f"orb_particle_visibility = {'true' if config.ai.orb_particle_visibility else 'false'}",
+        f"orb_animation_speed = {config.ai.orb_animation_speed}",
+        f"orb_glow_intensity = {config.ai.orb_glow_intensity}",
         "",
         "[security]",
         "require_tier2_confirmation = true",
