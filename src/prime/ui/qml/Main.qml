@@ -104,10 +104,13 @@ Window {
                             radius: 3.5
                             color: {
                                 if (primeBridge.assistantState === "listening") return "#22D3EE"
+                                if (primeBridge.assistantState === "wake_detected") return "#34D399"
+                                if (primeBridge.assistantState === "standby") return "#0EA5E9"
                                 if (primeBridge.assistantState === "transcribing") return "#38BDF8"
                                 if (primeBridge.assistantState === "thinking") return "#F59E0B"
                                 if (primeBridge.assistantState === "speaking") return "#F43F5E"
-                                if (primeBridge.assistantState === "error") return "#EF4444"
+                                if (primeBridge.assistantState === "suspended" || primeBridge.assistantState === "cancelled") return "#64748B"
+                                if (primeBridge.assistantState === "error" || primeBridge.assistantState === "permission_denied" || primeBridge.assistantState === "microphone_unavailable") return "#EF4444"
                                 return "#38BDF8"
                             }
                         }
@@ -121,12 +124,12 @@ Window {
                     }
                 }
 
-                // Mic monitoring badge (visible when recording or double-clap active)
+                // Mic monitoring / mute badge (visible when recording, standby, or muted)
                 Rectangle {
-                    visible: primeBridge.isRecording || primeBridge.doubleClapMonitoring
+                    visible: primeBridge.isRecording || primeBridge.doubleClapMonitoring || primeBridge.standbyMonitoring || primeBridge.privacyMuted
                     radius: 6
-                    color: "#221018"
-                    border.color: "#F43F5E"
+                    color: primeBridge.privacyMuted ? "#1E293B" : (primeBridge.isRecording ? "#221018" : "#0B2438")
+                    border.color: primeBridge.privacyMuted ? "#64748B" : (primeBridge.isRecording ? "#F43F5E" : "#0EA5E9")
                     border.width: 1
                     implicitWidth: micLiveText.implicitWidth + 18
                     implicitHeight: 28
@@ -134,10 +137,13 @@ Window {
                     Text {
                         id: micLiveText
                         anchors.centerIn: parent
-                        text: primeBridge.isRecording
-                              ? ("MIC LIVE • " + primeBridge.recordingDurationText)
-                              : "MIC MONITORING: DOUBLE-CLAP"
-                        color: "#FDA4AF"
+                        text: {
+                            if (primeBridge.privacyMuted) return "MIC MUTED (PRIVACY)"
+                            if (primeBridge.isRecording) return "MIC LIVE • " + primeBridge.recordingDurationText
+                            if (primeBridge.standbyMonitoring) return "MIC STANDBY: " + primeBridge.wakePhrase.toUpperCase()
+                            return "MIC MONITORING: DOUBLE-CLAP"
+                        }
+                        color: primeBridge.privacyMuted ? "#94A3B8" : (primeBridge.isRecording ? "#FDA4AF" : "#7DD3FC")
                         font.pixelSize: 10
                         font.weight: Font.DemiBold
                         font.letterSpacing: 1.1
@@ -208,7 +214,7 @@ Window {
                 Rectangle {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-                    Layout.minimumHeight: 240
+                    Layout.minimumHeight: 210
                     color: "#CC091220"
                     radius: 14
                     border.color: "#162B47"
@@ -320,7 +326,7 @@ Window {
                 // 4. ACTIVATION & VOICE CONTROLS
                 Rectangle {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 210
+                    Layout.preferredHeight: 234
                     color: "#CC0B1526"
                     radius: 14
                     border.color: "#162B47"
@@ -479,6 +485,7 @@ Window {
                                 text: "Double-Clap: " + primeBridge.doubleClapStatusText
                                 color: primeBridge.doubleClapMonitoring ? "#FDA4AF" : (primeBridge.doubleClapEnabled ? "#A7C5E8" : "#64748B")
                                 font.pixelSize: 10
+                                elide: Text.ElideRight
                                 Layout.fillWidth: true
                             }
                             Button {
@@ -495,6 +502,60 @@ Window {
                                 contentItem: Text {
                                     text: parent.text
                                     color: parent.enabled ? "#E2F1FF" : "#4E6888"
+                                    font.pixelSize: 10
+                                    leftPadding: 6
+                                    rightPadding: 6
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                }
+                            }
+                        }
+
+                        // Always-On Wake & Manual Privacy Switch
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 6
+                            Text {
+                                text: "Wake: " + primeBridge.wakeStatusText
+                                color: primeBridge.standbyMonitoring ? "#38BDF8" : (primeBridge.privacyMuted ? "#94A3B8" : "#64748B")
+                                font.pixelSize: 10
+                                elide: Text.ElideRight
+                                Layout.fillWidth: true
+                            }
+                            Button {
+                                Layout.preferredHeight: 22
+                                text: primeBridge.standbyMonitoring ? "Stop Wake" : "Standby"
+                                enabled: (primeBridge.alwaysOnOptedIn && !primeBridge.privacyMuted) || primeBridge.standbyMonitoring
+                                onClicked: primeBridge.toggleAlwaysOnStandby()
+                                background: Rectangle {
+                                    color: primeBridge.standbyMonitoring ? "#0E4866" : (parent.enabled ? "#102540" : "#0A1424")
+                                    radius: 4
+                                    border.color: primeBridge.standbyMonitoring ? "#22D3EE" : (parent.enabled ? "#2B568A" : "#162A44")
+                                    border.width: 1
+                                }
+                                contentItem: Text {
+                                    text: parent.text
+                                    color: parent.enabled ? "#E2F1FF" : "#4E6888"
+                                    font.pixelSize: 10
+                                    leftPadding: 6
+                                    rightPadding: 6
+                                    horizontalAlignment: Text.AlignHCenter
+                                    verticalAlignment: Text.AlignVCenter
+                                }
+                            }
+                            Button {
+                                Layout.preferredHeight: 22
+                                text: primeBridge.privacyMuted ? "Unmute Mic" : "Mute Mic"
+                                onClicked: primeBridge.togglePrivacyMute()
+                                background: Rectangle {
+                                    color: primeBridge.privacyMuted ? "#7F1D1D" : "#102540"
+                                    radius: 4
+                                    border.color: primeBridge.privacyMuted ? "#F87171" : "#2B568A"
+                                    border.width: 1
+                                }
+                                contentItem: Text {
+                                    text: parent.text
+                                    color: "#E2F1FF"
                                     font.pixelSize: 10
                                     leftPadding: 6
                                     rightPadding: 6

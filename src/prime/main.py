@@ -43,6 +43,21 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Optional PNG file path to save a rendered window capture before exiting.",
     )
+    ui_parser.add_argument(
+        "--tray",
+        action="store_true",
+        help="Enable menu-bar tray integration and keep PRIME accessible in background.",
+    )
+    ui_parser.add_argument(
+        "--standby",
+        action="store_true",
+        help="Start Always-On standby monitoring if previously opted in and permitted.",
+    )
+    ui_parser.add_argument(
+        "--minimized",
+        action="store_true",
+        help="Start hidden in the menu-bar tray when launched via login LaunchAgent.",
+    )
     return parser
 
 
@@ -67,6 +82,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             config,
             auto_close_ms=args.auto_close_ms,
             screenshot_path=args.screenshot_path,
+            tray=bool(args.tray),
+            standby=bool(args.standby),
+            minimized=bool(args.minimized),
         )
 
     app = PrimeApp(config)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from datetime import datetime
 from typing import Any
 
@@ -200,6 +201,14 @@ class VoiceWorker(QObject):
         except Exception as exc:
             self.transcriptionFinished.emit("", str(exc))
 
+    @Slot(object)
+    def transcribe_samples(self, samples: object) -> None:
+        try:
+            result = self._app.transcribe_handsfree_audio(samples)  # type: ignore[arg-type]
+            self.transcriptionFinished.emit(result.text, "")
+        except Exception as exc:
+            self.transcriptionFinished.emit("", str(exc))
+
 
 class PrimeUIBridge(QObject):
     """Thread-safe QML bridge driving the PRIME JARVIS desktop interface."""
@@ -213,10 +222,14 @@ class PrimeUIBridge(QObject):
     voiceChanged = Signal()
     audioLevelChanged = Signal()
     doubleClapTriggered = Signal()
+    wakeDetected = Signal(str)
+    utteranceCaptured = Signal(object)
+    micIssueOccurred = Signal(str)
     requestMetricsRefresh = Signal()
     requestModelLoad = Signal(str)
     requestGeneration = Signal(str)
     requestTranscribe = Signal()
+    requestTranscribeSamples = Signal(object)
     requestSttLoad = Signal(str)
 
     def __init__(
@@ -244,7 +257,13 @@ class PrimeUIBridge(QObject):
 
         self._app.voice.set_level_callback(self._on_audio_level_from_thread)
         self._app.voice.set_double_clap_callback(self._on_double_clap_from_thread)
+        self._app.voice.set_wake_callback(self._on_wake_from_thread)
+        self._app.voice.set_utterance_callback(self._on_utterance_from_thread)
+        self._app.voice.set_mic_issue_callback(self._on_mic_issue_from_thread)
         self.doubleClapTriggered.connect(self._handle_double_clap_on_ui)
+        self.wakeDetected.connect(self._handle_wake_on_ui)
+        self.utteranceCaptured.connect(self._handle_utterance_on_ui)
+        self.micIssueOccurred.connect(self._handle_mic_issue_on_ui)
 
         self._app.events.subscribe("assistant.state_changed", self._on_backend_state_changed)
         self._app.events.subscribe("activation.changed", self._on_backend_activation_changed)
@@ -261,6 +280,7 @@ class PrimeUIBridge(QObject):
         self._voice_worker: VoiceWorker | None = None
         self._clock_timer: QTimer | None = None
         self._metrics_timer: QTimer | None = None
+        self._housekeeping_timer: QTimer | None = None
 
         if start_timers:
             self._init_background_workers()
@@ -274,6 +294,11 @@ class PrimeUIBridge(QObject):
             self._metrics_timer.timeout.connect(self.refresh_metrics)
             self._metrics_timer.start()
             QTimer.singleShot(50, self.refresh_metrics)
+
+            self._housekeeping_timer = QTimer(self)
+            self._housekeeping_timer.setInterval(5000)
+            self._housekeeping_timer.timeout.connect(self._tick_housekeeping)
+            self._housekeeping_timer.start()
 
     def _init_background_workers(self) -> None:
         self._metrics_thread = QThread(self)
@@ -297,6 +322,7 @@ class PrimeUIBridge(QObject):
         self._voice_worker = VoiceWorker(self._app)
         self._voice_worker.moveToThread(self._voice_thread)
         self.requestTranscribe.connect(self._voice_worker.stop_and_transcribe)
+        self.requestTranscribeSamples.connect(self._voice_worker.transcribe_samples)
         self.requestSttLoad.connect(self._voice_worker.load_stt)
         self._voice_worker.transcriptionFinished.connect(self._on_transcription_finished)
         self._voice_worker.sttLoadFinished.connect(self._on_stt_load_finished)
@@ -307,6 +333,8 @@ class PrimeUIBridge(QObject):
             self._clock_timer.stop()
         if self._metrics_timer is not None:
             self._metrics_timer.stop()
+        if self._housekeeping_timer is not None:
+            self._housekeeping_timer.stop()
         if self._voice_thread is not None:
             self._app.cancel_voice_recording()
             self._voice_thread.quit()
@@ -357,12 +385,58 @@ class PrimeUIBridge(QObject):
     def _on_double_clap_from_thread(self) -> None:
         self.doubleClapTriggered.emit()
 
+    def _on_wake_from_thread(self, result: Any) -> None:
+        self.wakeDetected.emit(str(getattr(result, "phrase", "Hey PRIME")))
+
+    def _on_utterance_from_thread(self, samples: object) -> None:
+        self.utteranceCaptured.emit(samples)
+
+    def _on_mic_issue_from_thread(self, issue: str) -> None:
+        self.micIssueOccurred.emit(issue)
+
     @Slot()
     def _handle_double_clap_on_ui(self) -> None:
-        self._transcription_preview = "Double-clap confirmed — starting listening..."
+        self._transcription_preview = "Double-clap confirmed — listening..."
         self.voiceChanged.emit()
-        if not self._app.get_voice_snapshot().recording:
+        vsnap = self._app.get_voice_snapshot()
+        if vsnap.standby_monitoring and not vsnap.recording:
+            self._app.trigger_handsfree_listening(seed_preroll_s=0.0)
+            self.voiceChanged.emit()
+        elif not vsnap.recording:
             self.startPushToTalk()
+
+    @Slot(str)
+    def _handle_wake_on_ui(self, phrase: str) -> None:
+        self._voice_error = ""
+        self._transcription_preview = f"Wake '{phrase}' detected — speak now..."
+        self._app.trigger_handsfree_listening(seed_preroll_s=0.4)
+        self.voiceChanged.emit()
+
+    @Slot(object)
+    def _handle_utterance_on_ui(self, samples: object) -> None:
+        self._transcription_preview = "Transcribing offline with Whisper..."
+        self.voiceChanged.emit()
+        if self._voice_thread is not None and self._voice_thread.isRunning():
+            self.requestTranscribeSamples.emit(samples)
+            return
+        try:
+            res = self._app.transcribe_handsfree_audio(samples)  # type: ignore[arg-type]
+            self._on_transcription_finished(res.text, "")
+        except Exception as exc:
+            self._on_transcription_finished("", str(exc))
+
+    @Slot(str)
+    def _handle_mic_issue_on_ui(self, issue: str) -> None:
+        self._voice_error = f"Microphone issue: {issue}"
+        self._app._set_state(AssistantState.MICROPHONE_UNAVAILABLE)
+        self.voiceChanged.emit()
+
+    @Slot()
+    def _tick_housekeeping(self) -> None:
+        res = self._app.tick_housekeeping()
+        if res.get("unloaded_llm") or res.get("unloaded_stt") or res.get("health") != "ok":
+            self.runtimeChanged.emit()
+            self.voiceChanged.emit()
 
     @Slot(str)
     def _on_token_delta(self, delta: str) -> None:
@@ -492,10 +566,17 @@ class PrimeUIBridge(QObject):
             return "ERROR"
         labels = {
             AssistantState.IDLE: "IDLE",
+            AssistantState.STANDBY: "STANDBY",
+            AssistantState.WAKE_DETECTED: "WAKE DETECTED",
             AssistantState.LISTENING: "LISTENING",
             AssistantState.TRANSCRIBING: "TRANSCRIBING",
             AssistantState.THINKING: "THINKING",
             AssistantState.SPEAKING: "SPEAKING",
+            AssistantState.CANCELLED: "CANCELLED",
+            AssistantState.ERROR: "ERROR",
+            AssistantState.MICROPHONE_UNAVAILABLE: "NO MIC",
+            AssistantState.PERMISSION_DENIED: "MIC DENIED",
+            AssistantState.SUSPENDED: "MIC MUTED",
             AssistantState.STARTING: "STARTING",
             AssistantState.SHUTTING_DOWN: "SHUTTING DOWN",
             AssistantState.STOPPED: "OFFLINE",
@@ -559,6 +640,36 @@ class PrimeUIBridge(QObject):
     @Property(str, constant=True)
     def localPrivacyText(self) -> str:
         return "100% LOCAL ONLY • NO CLOUD AI OR VOICE"
+
+    # ---- Hybrid cloud properties ----
+    @Property(bool, notify=runtimeChanged)
+    def cloudEnabled(self) -> bool:
+        return self._app.config.ai.cloud_enabled
+
+    @Property(bool, notify=runtimeChanged)
+    def cloudApiKeyConfigured(self) -> bool:
+        return bool(os.environ.get(self._app.config.ai.cloud_api_key_env, "").strip())
+
+    @Property(bool, notify=runtimeChanged)
+    def cloudInCooldown(self) -> bool:
+        provider = self._app._llm_provider
+        if hasattr(provider, "cloud_in_cooldown"):
+            return provider.cloud_in_cooldown
+        return False
+
+    @Property(str, notify=runtimeChanged)
+    def cloudProvider(self) -> str:
+        return self._app.config.ai.cloud_provider
+
+    @Property(int, notify=runtimeChanged)
+    def cloudCooldownSeconds(self) -> int:
+        return self._app.config.ai.cloud_cooldown_seconds
+
+    @Property(str, constant=True)
+    def hybridPrivacyText(self) -> str:
+        return (
+            "Cloud opt-in: Nemotron via LiteLLM • Local fallback: Qwen MLX • API key never logged"
+        )
 
     @Property(str, notify=clockChanged)
     def currentTimeText(self) -> str:
@@ -695,6 +806,65 @@ class PrimeUIBridge(QObject):
     def voiceErrorText(self) -> str:
         return self._voice_error
 
+    @Property(bool, notify=voiceChanged)
+    def standbyMonitoring(self) -> bool:
+        return self._app.get_voice_snapshot().standby_monitoring
+
+    @Property(bool, notify=settingsChanged)
+    def alwaysOnOptedIn(self) -> bool:
+        return self._app.config.activation.always_on_opted_in
+
+    @Property(bool, notify=settingsChanged)
+    def wakeWordEnabled(self) -> bool:
+        return self._app.config.activation.wake_word_enabled
+
+    @Property(bool, notify=settingsChanged)
+    def backgroundMicEnabled(self) -> bool:
+        return self._app.config.activation.background_mic_enabled
+
+    @Property(bool, notify=activationChanged)
+    def privacyMuted(self) -> bool:
+        return self._app.config.activation.privacy_muted
+
+    @Property(bool, notify=voiceChanged)
+    def wakeModelsAvailable(self) -> bool:
+        return self._app.get_voice_snapshot().wake_models_available
+
+    @Property(bool, notify=voiceChanged)
+    def wakeLoaded(self) -> bool:
+        return self._app.get_voice_snapshot().wake_loaded
+
+    @Property(str, notify=settingsChanged)
+    def wakePhrase(self) -> str:
+        return self._app.config.activation.wake_phrase
+
+    @Property(float, notify=settingsChanged)
+    def wakeThreshold(self) -> float:
+        return self._app.config.activation.wake_threshold
+
+    @Property(int, notify=settingsChanged)
+    def idleUnloadSeconds(self) -> int:
+        return self._app.config.ai.idle_unload_seconds
+
+    @Property(bool, notify=settingsChanged)
+    def launchAtLoginEnabled(self) -> bool:
+        return self._app.config.activation.launch_at_login_enabled
+
+    @Property(str, notify=settingsChanged)
+    def launchAgentStatusText(self) -> str:
+        return self._app.launch_agent.status().state_label
+
+    @Property(str, notify=voiceChanged)
+    def wakeStatusText(self) -> str:
+        vsnap = self._app.get_voice_snapshot()
+        if vsnap.privacy_muted:
+            return "Muted (Privacy Switch)"
+        if vsnap.standby_monitoring:
+            return f"Listening: {self._app.config.activation.wake_phrase}"
+        if vsnap.always_on_opted_in:
+            return "Opted-In (Paused)"
+        return "Disabled (Opt-In)"
+
     @Property(str, notify=settingsChanged)
     def languageMode(self) -> str:
         return self._app.config.ai.language_mode.value
@@ -802,6 +972,82 @@ class PrimeUIBridge(QObject):
         self.voiceChanged.emit()
 
     @Slot()
+    def toggleAlwaysOnStandby(self) -> None:
+        self._voice_error = ""
+        vsnap = self._app.get_voice_snapshot()
+        try:
+            if vsnap.standby_monitoring:
+                self._app.stop_always_on_standby()
+            else:
+                self._app.start_always_on_standby(allow_prompt=True)
+        except Exception as exc:
+            self._voice_error = str(exc)
+            self._messages.append_message("PRIME Voice", str(exc), kind="notice")
+        self.stateChanged.emit()
+        self.voiceChanged.emit()
+
+    @Slot()
+    def togglePrivacyMute(self) -> None:
+        current = self._app.config.activation.privacy_muted
+        self._app.set_privacy_muted(not current, persist=True)
+        self.activationChanged.emit()
+        self.stateChanged.emit()
+        self.voiceChanged.emit()
+
+    @Slot(str, str, bool, str, str, bool, str, float, float, bool, float, int, bool, bool)
+    def savePhase06Preferences(
+        self,
+        language_mode: str,
+        memory_profile: str,
+        double_clap_enabled: bool,
+        model_slug: str,
+        stt_model_slug: str,
+        tts_enabled: bool,
+        tts_english_voice: str,
+        tts_rate: float,
+        tts_volume: float,
+        always_on_enabled: bool,
+        wake_threshold: float,
+        idle_unload_seconds: int,
+        launch_at_login: bool,
+        cloud_enabled: bool,
+    ) -> None:
+        prev_login = self._app.config.activation.launch_at_login_enabled
+        bg_mic = bool(always_on_enabled)
+        self._app.update_settings(
+            language_mode=LanguageMode(language_mode),
+            memory_profile=MemoryProfile(memory_profile),
+            double_clap_enabled=double_clap_enabled,
+            always_on_opted_in=always_on_enabled,
+            wake_word_enabled=always_on_enabled,
+            background_mic_enabled=bg_mic,
+            wake_threshold=wake_threshold,
+            idle_unload_seconds=idle_unload_seconds,
+            launch_at_login_enabled=launch_at_login,
+            selected_model_slug=model_slug,
+            stt_model_slug=stt_model_slug,
+            tts_enabled=tts_enabled,
+            tts_english_voice=tts_english_voice,
+            tts_rate=tts_rate,
+            tts_volume=tts_volume,
+            cloud_enabled=cloud_enabled,
+            persist=True,
+        )
+        if not always_on_enabled:
+            self._app.stop_always_on_standby()
+        if launch_at_login != prev_login:
+            try:
+                if launch_at_login:
+                    self._app.launch_agent.install_and_bootstrap(user_approved=True)
+                else:
+                    self._app.launch_agent.disable_and_uninstall()
+            except Exception as exc:
+                self._voice_error = str(exc)
+                self._messages.append_message("PRIME System", str(exc), kind="notice")
+        self.settingsChanged.emit()
+        self.voiceChanged.emit()
+
+    @Slot()
     def loadModel(self) -> None:
         slug = self._app.config.ai.selected_model_slug
         if self._inference_thread is not None and self._inference_thread.isRunning():
@@ -890,6 +1136,21 @@ class PrimeUIBridge(QObject):
             tts_volume=tts_volume,
             persist=True,
         )
+
+    @Slot(bool)
+    def toggleCloudEnabled(self, enabled: bool) -> None:
+        """Opt-in/out of cloud Nemotron inference via the UI settings."""
+        self._voice_error = ""
+        try:
+            self._app.update_settings(
+                cloud_enabled=bool(enabled),
+                persist=True,
+            )
+        except Exception as exc:
+            self._voice_error = str(exc)
+            self._messages.append_message("PRIME System", str(exc), kind="notice")
+        self.runtimeChanged.emit()
+        self.settingsChanged.emit()
 
     @Slot()
     def clearConversationView(self) -> None:

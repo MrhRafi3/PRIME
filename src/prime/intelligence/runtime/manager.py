@@ -116,7 +116,8 @@ class LocalAIRuntime:
         return self.snapshot()
 
     def select_model(self, slug: str) -> RuntimeSnapshot:
-        self._registry.get_spec(slug)
+        if not self._is_cloud_slug(slug):
+            self._registry.get_spec(slug)
         self._selected_slug = slug
         if not self._provider.is_loaded:
             self._error_message = ""
@@ -136,6 +137,11 @@ class LocalAIRuntime:
 
     def load_model(self, slug: str | None = None) -> RuntimeSnapshot:
         target_slug = slug or self._selected_slug
+
+        # Cloud models bypass local registry/path checks — no weights to load locally.
+        if self._is_cloud_slug(target_slug):
+            return self._load_cloud_model(target_slug)
+
         spec_info: ApprovedModelSpec = self._registry.get_spec(target_slug)
         self._selected_slug = target_slug
 
@@ -247,9 +253,52 @@ class LocalAIRuntime:
             raise
 
     def _compute_idle_state(self) -> RuntimeState:
+        # Cloud models are always available when the provider is configured.
+        if self._is_cloud_slug(self._selected_slug):
+            return RuntimeState.MODEL_AVAILABLE
         if self._registry.is_installed(self._selected_slug) or self._registry.list_installed():
             return RuntimeState.MODEL_AVAILABLE
         return RuntimeState.MODEL_NOT_INSTALLED
+
+    @staticmethod
+    def _is_cloud_slug(slug: str) -> bool:
+        return slug == "nemotron" or slug.startswith("nemotron-")
+
+    def _load_cloud_model(self, slug: str) -> RuntimeSnapshot:
+        self._selected_slug = slug
+        provider_spec = ModelSpec(
+            model_id=slug,
+            backend="nemotron",
+            quantization="cloud",
+            estimated_ram_mb=0,
+            max_context_tokens=self._generation.config.max_context_tokens,
+            supports_bangla=True,
+        )
+        self._error_message = ""
+        self._set_state(RuntimeState.LOADING_MODEL)
+        try:
+            self._provider.initialize()
+            self._provider.load(provider_spec, model_path=None)
+            self._set_state(RuntimeState.READY)
+            log_event(
+                self._logger,
+                logging.INFO,
+                "ai.cloud_model_loaded",
+                "Cloud model configured through router",
+                context={"model_id": slug},
+            )
+            return self.snapshot()
+        except Exception as exc:
+            self._error_message = str(exc)
+            self._set_state(RuntimeState.ERROR)
+            log_event(
+                self._logger,
+                logging.ERROR,
+                "ai.cloud_model_load_failed",
+                f"Failed to configure cloud model: {exc}",
+                context={"model_id": slug},
+            )
+            raise
 
     def _set_state(self, new_state: RuntimeState) -> None:
         self._state = new_state

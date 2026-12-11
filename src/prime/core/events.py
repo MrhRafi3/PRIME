@@ -14,10 +14,17 @@ class AssistantState(StrEnum):
     STOPPED = "stopped"
     STARTING = "starting"
     IDLE = "idle"
+    STANDBY = "standby"
+    WAKE_DETECTED = "wake_detected"
     LISTENING = "listening"
     TRANSCRIBING = "transcribing"
     THINKING = "thinking"
     SPEAKING = "speaking"
+    CANCELLED = "cancelled"
+    ERROR = "error"
+    MICROPHONE_UNAVAILABLE = "microphone_unavailable"
+    PERMISSION_DENIED = "permission_denied"
+    SUSPENDED = "suspended"
     SHUTTING_DOWN = "shutting_down"
 
 

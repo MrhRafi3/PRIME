@@ -13,6 +13,7 @@ from prime.intelligence.providers.base import (
     StreamChunk,
 )
 from prime.intelligence.providers.mlx_provider import MLXProvider
+from prime.intelligence.providers.nemotron_provider import NemotronProvider
 
 __all__ = [
     "DEFAULT_M1_PROFILES",
@@ -22,6 +23,7 @@ __all__ = [
     "LLMProvider",
     "MLXProvider",
     "ModelSpec",
+    "NemotronProvider",
     "ProviderMemoryReport",
     "ProviderNotConfiguredError",
     "ProviderStatus",

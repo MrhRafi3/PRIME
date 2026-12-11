@@ -120,6 +120,10 @@ class StorageConfig:
     def stt_models_dir(self) -> Path:
         return self.models_dir / "stt"
 
+    @property
+    def wake_models_dir(self) -> Path:
+        return self.models_dir / "wake"
+
 
 @dataclass(frozen=True, slots=True)
 class LoggingConfig:
@@ -144,20 +148,51 @@ class LoggingConfig:
 class ActivationConfig:
     push_to_talk_enabled: bool = True
     double_clap_enabled: bool = False
+    always_on_opted_in: bool = False
     wake_word_enabled: bool = False
     background_mic_enabled: bool = False
+    privacy_muted: bool = False
     clap_threshold: int = 2000
     clap_min_interval_s: float = 0.1
     clap_max_interval_s: float = 0.8
     ptt_shortcut: str = "Ctrl+Space"
+    wake_phrase: str = "Hey PRIME"
+    wake_score: float = 2.0
+    wake_threshold: float = 0.20
+    vad_threshold: float = 0.50
+    vad_silence_s: float = 1.2
+    max_utterance_s: float = 20.0
+    launch_at_login_enabled: bool = False
 
     def __post_init__(self) -> None:
-        if self.wake_word_enabled:
-            raise ConfigError("Wake-word activation is deferred and cannot be enabled in Phase 02.")
-        if self.background_mic_enabled:
-            raise ConfigError("Background microphone recording is disabled in Phase 02.")
+        if self.wake_word_enabled and not self.always_on_opted_in:
+            raise ConfigError(
+                "Wake-word activation requires explicit user opt-in (always_on_opted_in = true)."
+            )
+        if self.background_mic_enabled and not self.always_on_opted_in:
+            raise ConfigError(
+                "Background microphone monitoring requires explicit opt-in "
+                "(always_on_opted_in = true)."
+            )
+        if self.background_mic_enabled and not (self.wake_word_enabled or self.double_clap_enabled):
+            raise ConfigError(
+                "Background microphone monitoring requires wake_word_enabled or "
+                "double_clap_enabled."
+            )
         if self.clap_min_interval_s >= self.clap_max_interval_s:
             raise ConfigError("clap_min_interval_s must be < clap_max_interval_s")
+        if not self.wake_phrase.strip():
+            raise ConfigError("wake_phrase cannot be empty.")
+        if self.wake_score < 0.5 or self.wake_score > 5.0:
+            raise ConfigError("wake_score must be between 0.5 and 5.0.")
+        if self.wake_threshold < 0.05 or self.wake_threshold > 0.95:
+            raise ConfigError("wake_threshold must be between 0.05 and 0.95.")
+        if self.vad_threshold < 0.1 or self.vad_threshold > 0.95:
+            raise ConfigError("vad_threshold must be between 0.1 and 0.95.")
+        if self.vad_silence_s < 0.3 or self.vad_silence_s > 5.0:
+            raise ConfigError("vad_silence_s must be between 0.3 and 5.0.")
+        if self.max_utterance_s < 3.0 or self.max_utterance_s > 60.0:
+            raise ConfigError("max_utterance_s must be between 3.0 and 60.0.")
 
 
 @dataclass(frozen=True, slots=True)
@@ -171,6 +206,13 @@ class HardwareAIConfig:
     memory_budget_mb: int = 3200
     max_generation_tokens: int = 512
     auto_load_model: bool = False
+    # Hybrid cloud opt-in (additive; local_only remains True for the MLX path).
+    cloud_enabled: bool = False
+    cloud_provider: str = "nemotron"
+    cloud_api_key_env: str = "PRIME_NEMOTRON_API_KEY"
+    cloud_base_url: str | None = None
+    cloud_cooldown_seconds: int = 300
+    cloud_timeout_seconds: int = 30
 
     def __post_init__(self) -> None:
         if not self.local_only:
@@ -183,6 +225,10 @@ class HardwareAIConfig:
             raise ConfigError("memory_budget_mb must be between 512 and 6144 for M1 8GB safety.")
         if self.max_generation_tokens < 32 or self.max_generation_tokens > 2048:
             raise ConfigError("max_generation_tokens must be between 32 and 2048.")
+        if self.cloud_cooldown_seconds < 30:
+            raise ConfigError("cloud_cooldown_seconds must be >= 30.")
+        if self.cloud_timeout_seconds < 5:
+            raise ConfigError("cloud_timeout_seconds must be >= 5.")
 
 
 @dataclass(frozen=True, slots=True)
@@ -257,9 +303,18 @@ class PrimeConfig:
             "activation": {
                 "push_to_talk_enabled": self.activation.push_to_talk_enabled,
                 "double_clap_enabled": self.activation.double_clap_enabled,
+                "always_on_opted_in": self.activation.always_on_opted_in,
                 "wake_word_enabled": self.activation.wake_word_enabled,
                 "background_mic_enabled": self.activation.background_mic_enabled,
+                "privacy_muted": self.activation.privacy_muted,
                 "ptt_shortcut": self.activation.ptt_shortcut,
+                "wake_phrase": self.activation.wake_phrase,
+                "wake_score": self.activation.wake_score,
+                "wake_threshold": self.activation.wake_threshold,
+                "vad_threshold": self.activation.vad_threshold,
+                "vad_silence_s": self.activation.vad_silence_s,
+                "max_utterance_s": self.activation.max_utterance_s,
+                "launch_at_login_enabled": self.activation.launch_at_login_enabled,
             },
             "voice": {
                 "stt_model_slug": self.voice.stt_model_slug,
@@ -279,6 +334,16 @@ class PrimeConfig:
                 "memory_budget_mb": self.ai.memory_budget_mb,
                 "max_generation_tokens": self.ai.max_generation_tokens,
                 "auto_load_model": self.ai.auto_load_model,
+                "cloud_enabled": self.ai.cloud_enabled,
+                "cloud_provider": self.ai.cloud_provider,
+                "cloud_api_key_env": self.ai.cloud_api_key_env,
+                "cloud_base_url": self.ai.cloud_base_url,
+                "cloud_cooldown_seconds": self.ai.cloud_cooldown_seconds,
+                "cloud_timeout_seconds": self.ai.cloud_timeout_seconds,
+                # Whether an API key is present in the environment (never the key itself).
+                "cloud_api_key_configured": bool(
+                    os.environ.get(self.ai.cloud_api_key_env, "").strip()
+                ),
             },
             "security": {
                 "require_tier2_confirmation": self.security.require_tier2_confirmation,
@@ -319,11 +384,16 @@ def load_config(
     """Load PRIME configuration from defaults, optional local file, and PRIME_* env vars."""
     environ = os.environ if env is None else env
 
+    base_data_dir = (
+        Path(environ["PRIME_DATA_DIR"]).expanduser()
+        if environ.get("PRIME_DATA_DIR")
+        else _default_app_support_dir()
+    )
     resolved_config_path = config_path
     if resolved_config_path is None and environ.get("PRIME_CONFIG_PATH"):
         resolved_config_path = Path(environ["PRIME_CONFIG_PATH"]).expanduser()
     elif resolved_config_path is None:
-        default_toml = _default_app_support_dir() / "config.toml"
+        default_toml = base_data_dir / "config.toml"
         if default_toml.exists():
             resolved_config_path = default_toml
 
@@ -385,12 +455,16 @@ def load_config(
         double_clap_enabled=_parse_bool(
             act_sec.get("double_clap_enabled", False), "activation.double_clap_enabled"
         ),
+        always_on_opted_in=_parse_bool(
+            act_sec.get("always_on_opted_in", False), "activation.always_on_opted_in"
+        ),
         wake_word_enabled=_parse_bool(
             act_sec.get("wake_word_enabled", False), "activation.wake_word_enabled"
         ),
         background_mic_enabled=_parse_bool(
             act_sec.get("background_mic_enabled", False), "activation.background_mic_enabled"
         ),
+        privacy_muted=_parse_bool(act_sec.get("privacy_muted", False), "activation.privacy_muted"),
         clap_threshold=_parse_int(act_sec.get("clap_threshold", 2000), "clap_threshold", 100),
         clap_min_interval_s=_parse_float(
             act_sec.get("clap_min_interval_s", 0.1), "clap_min_interval_s", 0.01
@@ -399,6 +473,23 @@ def load_config(
             act_sec.get("clap_max_interval_s", 0.8), "clap_max_interval_s", 0.05
         ),
         ptt_shortcut=str(act_sec.get("ptt_shortcut", "Ctrl+Space")).strip() or "Ctrl+Space",
+        wake_phrase=str(act_sec.get("wake_phrase", "Hey PRIME")).strip() or "Hey PRIME",
+        wake_score=_parse_float(act_sec.get("wake_score", 2.0), "activation.wake_score", 0.5),
+        wake_threshold=_parse_float(
+            act_sec.get("wake_threshold", 0.20), "activation.wake_threshold", 0.05
+        ),
+        vad_threshold=_parse_float(
+            act_sec.get("vad_threshold", 0.50), "activation.vad_threshold", 0.1
+        ),
+        vad_silence_s=_parse_float(
+            act_sec.get("vad_silence_s", 1.2), "activation.vad_silence_s", 0.3
+        ),
+        max_utterance_s=_parse_float(
+            act_sec.get("max_utterance_s", 20.0), "activation.max_utterance_s", 3.0
+        ),
+        launch_at_login_enabled=_parse_bool(
+            act_sec.get("launch_at_login_enabled", False), "activation.launch_at_login_enabled"
+        ),
     )
 
     voice_sec = _merge_section(file_data, "voice")
@@ -436,6 +527,12 @@ def load_config(
         MemoryProfile.BALANCED: 3200,
         MemoryProfile.HEAVY: 5200,
     }
+    cloud_cooldown_default = _parse_int(
+        ai_sec.get("cloud_cooldown_seconds", 300), "ai.cloud_cooldown_seconds", 30
+    )
+    cloud_timeout_default = _parse_float(
+        ai_sec.get("cloud_timeout_seconds", 30), "ai.cloud_timeout_seconds", 5.0
+    )
     ai_cfg = HardwareAIConfig(
         memory_profile=profile,
         language_mode=language,
@@ -458,6 +555,34 @@ def load_config(
             ai_sec.get("max_generation_tokens", 512), "ai.max_generation_tokens", 32
         ),
         auto_load_model=_parse_bool(ai_sec.get("auto_load_model", False), "ai.auto_load_model"),
+        cloud_enabled=_parse_bool(
+            environ.get("PRIME_CLOUD_ENABLED")
+            or ai_sec.get("cloud_enabled", False),
+            "ai.cloud_enabled",
+        ),
+        cloud_provider=str(
+            environ.get("PRIME_CLOUD_PROVIDER") or ai_sec.get("cloud_provider") or "nemotron"
+        ).strip(),
+        cloud_api_key_env=str(
+            environ.get("PRIME_CLOUD_API_KEY_ENV")
+            or ai_sec.get("cloud_api_key_env")
+            or "PRIME_NEMOTRON_API_KEY"
+        ).strip(),
+        cloud_base_url=str(
+            environ.get("PRIME_CLOUD_BASE_URL") or ai_sec.get("cloud_base_url") or ""
+        ).strip() or None,
+        cloud_cooldown_seconds=_parse_int(
+            environ.get("PRIME_CLOUD_COOLDOWN_SECONDS")
+            or ai_sec.get("cloud_cooldown_seconds", cloud_cooldown_default),
+            "ai.cloud_cooldown_seconds",
+            30,
+        ),
+        cloud_timeout_seconds=_parse_int(
+            environ.get("PRIME_CLOUD_TIMEOUT_SECONDS")
+            or ai_sec.get("cloud_timeout_seconds", cloud_timeout_default),
+            "ai.cloud_timeout_seconds",
+            5,
+        ),
     )
 
     sec_sec = _merge_section(file_data, "security")
@@ -533,12 +658,27 @@ def save_config_toml(config: PrimeConfig, path: Path | None = None) -> Path:
         "[activation]",
         f"push_to_talk_enabled = {'true' if config.activation.push_to_talk_enabled else 'false'}",
         f"double_clap_enabled = {'true' if config.activation.double_clap_enabled else 'false'}",
-        "wake_word_enabled = false",
-        "background_mic_enabled = false",
+        f"always_on_opted_in = {'true' if config.activation.always_on_opted_in else 'false'}",
+        f"wake_word_enabled = {'true' if config.activation.wake_word_enabled else 'false'}",
+        (
+            "background_mic_enabled = "
+            f"{'true' if config.activation.background_mic_enabled else 'false'}"
+        ),
+        f"privacy_muted = {'true' if config.activation.privacy_muted else 'false'}",
         f"clap_threshold = {config.activation.clap_threshold}",
         f"clap_min_interval_s = {config.activation.clap_min_interval_s}",
         f"clap_max_interval_s = {config.activation.clap_max_interval_s}",
         f"ptt_shortcut = {_toml_quote(config.activation.ptt_shortcut)}",
+        f"wake_phrase = {_toml_quote(config.activation.wake_phrase)}",
+        f"wake_score = {config.activation.wake_score}",
+        f"wake_threshold = {config.activation.wake_threshold}",
+        f"vad_threshold = {config.activation.vad_threshold}",
+        f"vad_silence_s = {config.activation.vad_silence_s}",
+        f"max_utterance_s = {config.activation.max_utterance_s}",
+        (
+            "launch_at_login_enabled = "
+            f"{'true' if config.activation.launch_at_login_enabled else 'false'}"
+        ),
         "",
         "[voice]",
         f"stt_model_slug = {_toml_quote(config.voice.stt_model_slug)}",
@@ -558,6 +698,18 @@ def save_config_toml(config: PrimeConfig, path: Path | None = None) -> Path:
         f"memory_budget_mb = {config.ai.memory_budget_mb}",
         f"max_generation_tokens = {config.ai.max_generation_tokens}",
         f"auto_load_model = {'true' if config.ai.auto_load_model else 'false'}",
+        "",
+        # Hybrid cloud opt-in (additive; local_only remains True for the MLX path).
+        f"cloud_enabled = {'true' if config.ai.cloud_enabled else 'false'}",
+        f"cloud_provider = {_toml_quote(config.ai.cloud_provider)}",
+        f"cloud_api_key_env = {_toml_quote(config.ai.cloud_api_key_env)}",
+        (
+            f"cloud_base_url = {_toml_quote(config.ai.cloud_base_url)}"
+            if config.ai.cloud_base_url
+            else "cloud_base_url = \"\""
+        ),
+        f"cloud_cooldown_seconds = {config.ai.cloud_cooldown_seconds}",
+        f"cloud_timeout_seconds = {config.ai.cloud_timeout_seconds}",
         "",
         "[security]",
         "require_tier2_confirmation = true",

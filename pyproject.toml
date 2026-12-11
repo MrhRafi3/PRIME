@@ -26,6 +26,7 @@ dependencies = [
     "pyobjc-framework-avfoundation==13.1",
     "pyside6-essentials>=6.8,<6.11",
     "pywhispercpp==1.5.1",
+    "sherpa-onnx==1.10.46",
     "sounddevice==0.5.6",
 ]
 

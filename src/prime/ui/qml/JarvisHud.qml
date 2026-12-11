@@ -8,10 +8,13 @@ Item {
 
     readonly property color accentColor: {
         if (stateName === "listening") return "#22D3EE"
+        if (stateName === "wake_detected") return "#34D399"
+        if (stateName === "standby") return "#0EA5E9"
         if (stateName === "transcribing") return "#38BDF8"
         if (stateName === "thinking") return "#F59E0B"
         if (stateName === "speaking") return "#F43F5E"
-        if (stateName === "error") return "#EF4444"
+        if (stateName === "suspended" || stateName === "cancelled") return "#64748B"
+        if (stateName === "error" || stateName === "permission_denied" || stateName === "microphone_unavailable") return "#EF4444"
         return "#38BDF8"
     }
     readonly property color secondaryColor: stateName === "thinking" ? "#D97706" : "#1D4ED8"
@@ -169,10 +172,16 @@ Item {
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
             text: {
+                if (hudRoot.stateName === "standby") return "STANDBY • HEY PRIME"
+                if (hudRoot.stateName === "wake_detected") return "WAKE DETECTED"
                 if (hudRoot.stateName === "listening") return "LISTENING"
                 if (hudRoot.stateName === "transcribing") return "TRANSCRIBING"
                 if (hudRoot.stateName === "thinking") return "THINKING"
                 if (hudRoot.stateName === "speaking") return "SPEAKING"
+                if (hudRoot.stateName === "suspended") return "MIC MUTED"
+                if (hudRoot.stateName === "permission_denied") return "MIC DENIED"
+                if (hudRoot.stateName === "microphone_unavailable") return "NO MICROPHONE"
+                if (hudRoot.stateName === "cancelled") return "CANCELLED"
                 if (hudRoot.stateName === "error") return "ERROR"
                 return "STANDBY • IDLE"
             }
