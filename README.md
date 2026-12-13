@@ -4,14 +4,13 @@
 
 PRIME is an experimental, privacy-focused personal AI assistant designed to run locally on macOS. Its long-term goal is to provide practical everyday assistance through local AI models, intelligent workflows, privacy-aware memory, and permission-controlled tools.
 
-<details>
-<summary><strong>Project Status</strong></summary>
+\<details> \<summary>\<strong>Project Status\</strong>\</summary>
 
 **PRIME is actively under development. It is NOT complete or production-ready.**
 
 Features, architecture, AI capabilities, training infrastructure, and integrations are evolving. Some planned features may not yet be implemented or fully functional.
 
-</details>
+\</details>
 
 ## Vision
 
@@ -79,17 +78,17 @@ Security and privacy safeguards are ongoing development priorities.
 
 PRIME is an ongoing experimental project.
 
-| Area | Status |
-|---|---|
-| Core architecture | Under development |
-| Local AI integration | Experimental |
-| Memory system | Under development |
+| Area                           | Status            |
+| ------------------------------ | ----------------- |
+| Core architecture              | Under development |
+| Local AI integration           | Experimental      |
+| Memory system                  | Under development |
 | Tool execution and permissions | Under development |
-| Knowledge dataset pipeline | Under development |
-| Bangladesh knowledge expansion | In progress |
-| Model fine-tuning | Not completed |
-| Full assistant functionality | Not completed |
-| Production readiness | Not ready |
+| Knowledge dataset pipeline     | Under development |
+| Bangladesh knowledge expansion | In progress       |
+| Model fine-tuning              | Not completed     |
+| Full assistant functionality   | Not completed     |
+| Production readiness           | Not ready         |
 
 These statuses may change as development progresses.
 
