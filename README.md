@@ -1,78 +1,109 @@
 # PRIME
 
-**PRIME** (`com.mrhrafi3.prime`) is an independent, 100% local personal AI assistant built for **macOS (Apple Silicon, M1 8 GB unified memory)** with **Bangla + English** language priority.
+**A Local-First Personal AI Assistant for macOS**
 
-> **Current Status — Phase 05 (Voice Intelligence)**
-> PRIME now provides **100% offline local voice interaction** alongside **offline MLX LLM inference** inside the **PySide6 / Qt Quick QML JARVIS HUD**: Push-to-Talk (`Ctrl+Space` or Hold button), opt-in Double-Clap transient detection (disabled by default), offline `whisper.cpp` STT (`whisper-small-q5_1` & `whisper-large-v3-turbo-q5_0` on Apple Metal), and offline macOS `AVSpeechSynthesizer` TTS (English + Bangla `Piya`). Zero audio files are written to disk and zero cloud AI/voice calls exist.
->
-> **Deferred to Phase 06+:** Wake-word detection, on-demand camera/hand tracking, Screen OCR, and Windows system adapters.
+PRIME is an experimental, privacy-focused personal AI assistant designed to run locally on macOS. Its long-term goal is to provide practical everyday assistance through local AI models, intelligent workflows, privacy-aware memory, and permission-controlled tools.
 
----
+\<details> \<summary>\<strong>Project Status\</strong>\</summary>
 
-## Implemented Features (Phases 02 – 05)
+**PRIME is actively under development. It is NOT complete or production-ready.**
 
-- **100% Offline Voice Intelligence (`prime.voice`):**
-  - **Push-to-Talk & Bounded RAM Audio Capture (`sounddevice`):** 16 kHz mono float32 capture strictly in memory with live RMS meter (`0.0..1.0`), zero `.wav`/`.mp3` persistence, and immediate zero-fill cleanup after stop or cancel.
-  - **Offline Whisper STT (`pywhispercpp`):** Local Metal-accelerated transcription with SHA-256 verified GGML weights under `~/Library/Application Support/PRIME/models/stt/`. For English-only speed, `whisper-small-q5_1` decodes at RTF `~0.16`; for **Bangla + English** accuracy, `whisper-large-v3-turbo-q5_0` decodes Bangla cleanly (`~2.4–2.7 s`) and runs alongside `Qwen2.5-1.5B-Instruct-4bit` within `~1.05 GB` peak process RSS.
-  - **Offline macOS TTS (`AVFAudio.AVSpeechSynthesizer`):** Speaks replies off the UI thread with automatic Bangla script detection (`Piya`, `bn-IN`), configurable English voice (`Daniel`, `Samantha`, etc.), rate, volume, and immediate barge-in interruption.
-  - **Opt-In Double-Clap (`DoubleClapDetector`):** Disabled by default (`double_clap_enabled = false`); no wake-word listener and no silent background mic capture at startup.
-  - **Privacy-First Mic TCC:** Non-prompting macOS `AVCaptureDevice` status checks during diagnostics/tests; explicit permission prompt only upon user interaction.
-- **100% Offline MLX Inference (`prime.intelligence`):**
-  - `MLXProvider` (`HF_HUB_OFFLINE=1` enforced during inference) supporting token-by-token streaming, instant cancellation, and explicit Metal cache unloading (`0.0 MB` active after unload).
-  - Curated M1 8 GB model registry (`ModelRegistry`) under `~/Library/Application Support/PRIME/models/` with path containment and zero automatic remote downloads.
-  - External configurable system prompt (`prompts/system_prompt.md`) supporting Bangla, English, and Banglish.
-  - Benchmarked on M1 8 GB with `Qwen2.5-1.5B-Instruct-4bit` (`~50–52 tok/s`, `1.24 GB` peak MLX) and `Qwen3-1.7B-4bit` (`~45–46 tok/s`, `1.38 GB` peak MLX).
-- **JARVIS-Inspired Desktop UI (`prime.ui`):** Dark navy/cyan Qt Quick/QML HUD with real inference & voice states (`Idle`, `Listening`, `Transcribing`, `Thinking`, `Speaking`, `Error`), background `QThread` workers, Load/Unload/Stop controls, live waveform bar, Double-Clap indicator, and expanded Settings modal.
-- **Typed Configuration & Redacted Logging (`prime.config`, `prime.logging`):** TOML/JSON config with `0700`/`0600` persistence, `PRIME_*` env overrides, rotating local logs with secret & private-prompt redaction.
-- **Three-Tier Security & Platform Abstraction (`prime.security`, `prime.system`):** Tier 0/1/2 authorization, sandbox path validation, URL/app allowlists, OS-neutral `SystemController`, and `MacOSSystemController`.
-- **Local SQLite + FTS5 Memory (`prime.intelligence.memory`):** Versioned migrations, parameterized SQL, `0600` DB permissions, and multi-turn `ContextAssembler`.
+Features, architecture, AI capabilities, training infrastructure, and integrations are evolving. Some planned features may not yet be implemented or fully functional.
 
----
+\</details>
 
-## Quick Start
+## Vision
 
-```bash
-uv sync --python 3.12 --group dev
-uv run prime ui
-```
+The goal of PRIME is to build a capable local personal assistant that can:
 
-CLI diagnostics & offline benchmark script (for already-installed approved models):
+- Understand natural-language instructions.
+- Assist with everyday tasks and problem-solving.
+- Provide useful explanations and practical guidance.
+- Maintain privacy-aware local memory.
+- Interact with approved system tools.
+- Support intelligent task planning and context management.
+- Work without depending on cloud AI inference.
 
-```bash
-uv run prime --version
-uv run prime config
-uv run prime status
-uv run prime doctor
-uv run python scripts/benchmark_models.py
-```
+## Core Principles
 
-Run automated tests and static checks:
+- **Local-first:** AI inference is intended to run locally.
+- **Privacy-focused:** Personal information should remain under user control.
+- **Permission-aware:** Sensitive actions require appropriate authorization.
+- **Security-conscious:** No unrestricted shell execution or unauthorized system access.
+- **Modular:** Designed for maintainable and reusable components.
+- **Transparent:** PRIME should communicate uncertainty and never pretend an action succeeded.
 
-```bash
-uv run pytest -v
-uv run ruff check src tests scripts
-uv run ruff format --check src tests scripts
-```
+## Technology
 
----
+The project currently explores:
 
-## Documentation
+- Python
+- PySide6
+- MLX / MLX-LM
+- Local Qwen language models
+- macOS-native workflows
 
-- [Phase 05 Voice Architecture](phase-05-reports/VOICE_ARCHITECTURE.md)
-- [Phase 05 STT Benchmark Report](phase-05-reports/STT_BENCHMARK_REPORT.md)
-- [Phase 05 Voice Security Audit](phase-05-reports/VOICE_SECURITY_AUDIT.md)
-- [Phase 05 Voice Setup Guide](phase-05-reports/VOICE_SETUP_GUIDE.md)
-- [Phase 04 Implementation Plan](phase-04-reports/PHASE_04_IMPLEMENTATION_PLAN.md)
-- [Local AI Architecture](phase-04-reports/LOCAL_AI_ARCHITECTURE.md)
-- [Model Benchmark Report](phase-04-reports/MODEL_BENCHMARK_REPORT.md)
-- [Model Installation Guide](phase-04-reports/MODEL_INSTALLATION_GUIDE.md)
-- [Local AI Security Report](phase-04-reports/LOCAL_AI_SECURITY_REPORT.md)
-- [Local AI Performance Report](phase-04-reports/LOCAL_AI_PERFORMANCE_REPORT.md)
-- [UI Architecture (Phase 03)](phase-03-reports/UI_ARCHITECTURE.md)
-- [Core Architecture (Phase 02)](docs/ARCHITECTURE.md)
-- [Third-Party Notices & Attribution](THIRD_PARTY_NOTICES.md)
-- [Changelog](CHANGELOG.md)
+The technology stack may evolve during development.
+
+## AI Knowledge Development
+
+PRIME is being developed with the long-term goal of improving its understanding of:
+
+- Everyday life and practical problem-solving.
+- Bangladesh, its culture, geography, education, economy, and society.
+- Technology and digital literacy.
+- Education and career development.
+- Personal productivity and planning.
+- General knowledge and reasoning.
+- Privacy, security, and permission-aware assistance.
+
+Training datasets, evaluation systems, and potential LoRA fine-tuning are under development.
+
+External AI models may be explored as development-time tools for preparing training data. They are not intended to become cloud inference dependencies in PRIME's local runtime.
+
+## Security and Privacy
+
+PRIME is designed around:
+
+- Explicit tool allowlists.
+- Permission-aware actions.
+- Confirmation for sensitive operations.
+- Privacy-conscious memory handling.
+- Restricted system access.
+- No arbitrary shell execution.
+
+Security and privacy safeguards are ongoing development priorities.
+
+## Development Status
+
+PRIME is an ongoing experimental project.
+
+| Area                           | Status            |
+| ------------------------------ | ----------------- |
+| Core architecture              | Under development |
+| Local AI integration           | Experimental      |
+| Memory system                  | Under development |
+| Tool execution and permissions | Under development |
+| Knowledge dataset pipeline     | Under development |
+| Bangladesh knowledge expansion | In progress       |
+| Model fine-tuning              | Not completed     |
+| Full assistant functionality   | Not completed     |
+| Production readiness           | Not ready         |
+
+These statuses may change as development progresses.
+
+## Important Notice
+
+This repository represents an evolving development project.
+
+PRIME should not be considered a finished product, stable release, or production-ready personal assistant.
+
+Features may be incomplete, experimental, or subject to change. Use development builds at your own discretion.
 
 ## License
 
-Newly authored PRIME code is licensed under the [MIT License](LICENSE) (`Copyright (c) 2026 MrhRafi3`). `mlx` / `mlx-lm` are MIT; `PySide6` / Qt6 is used dynamically under LGPLv3; `VISION-1.2` (MIT) foundational attribution is preserved in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+This project is licensed under the MIT License. See [LICENSE](LICENSE) for details.
+
+---
+
+**PRIME — Building a more capable, private, local AI assistant.**
