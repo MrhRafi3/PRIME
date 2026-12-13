@@ -84,17 +84,46 @@ def test_conversation_history_and_context_assembler(tmp_path: Path) -> None:
     store = MemoryStore(tmp_path / "ctx.db")
     store.initialize()
     try:
-        conv = store.create_conversation("Bangla + English Session")
-        store.add_message(conv.id, "user", "Amar project status ki?", language="bn-en")
+        conv = store.create_conversation("English Session")
+        store.add_message(conv.id, "user", "What is my project status?", language="en")
         store.add_message(conv.id, "assistant", "Phase 02 foundation ready.", language="en")
         store.upsert_memory("notes", "hardware", "MacBook Air M1 8GB RAM")
 
-        assembler = ContextAssembler(store, language_mode=LanguageMode.BANGLA_ENGLISH)
+        assembler = ContextAssembler(store, language_mode=LanguageMode.ENGLISH)
         msgs = assembler.build_messages(conv.id, "Tell me about hardware", query_hint="hardware")
         assert msgs[0].role == "system"
         assert "MacBook Air M1 8GB RAM" in msgs[0].content
-        assert any(m.content == "Amar project status ki?" for m in msgs)
+        assert any(m.content == "What is my project status?" for m in msgs)
         assert msgs[-1].role == "user"
         assert msgs[-1].content == "Tell me about hardware"
+    finally:
+        store.close()
+
+
+@pytest.mark.unit
+def test_conversation_list_rename_delete_and_list_memories(tmp_path: Path) -> None:
+    store = MemoryStore(tmp_path / "memory_crud.db")
+    store.initialize()
+    try:
+        c1 = store.create_conversation("First Session")
+        c2 = store.create_conversation("Second Session")
+        store.add_message(c2.id, "user", "Hello")
+
+        convs = store.list_conversations()
+        assert [c.id for c in convs] == [c2.id, c1.id]
+
+        assert store.rename_conversation(c1.id, "Renamed Session") is True
+        renamed = next(c for c in store.list_conversations() if c.id == c1.id)
+        assert renamed.title == "Renamed Session"
+
+        assert store.delete_conversation(c2.id) is True
+        assert [c.id for c in store.list_conversations()] == [c1.id]
+        assert store.get_messages(c2.id) == []
+
+        store.upsert_memory("user", "preferred_lang", "English")
+        store.upsert_memory("user", "device", "M1 MacBook Air")
+        notes = store.list_memories()
+        assert len(notes) == 2
+        assert {n.key for n in notes} == {"preferred_lang", "device"}
     finally:
         store.close()

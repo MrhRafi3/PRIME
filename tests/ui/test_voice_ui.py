@@ -75,7 +75,7 @@ class _MockSTTProvider:
         samples: np.ndarray,
         *,
         sample_rate: int = 16000,
-        language: SpeechLanguage = SpeechLanguage.AUTO_BN_EN,
+        language: SpeechLanguage = SpeechLanguage.ENGLISH,
         cancel_event: Any = None,
     ) -> STTResult:
         _ = (samples, sample_rate, cancel_event)
@@ -85,9 +85,9 @@ class _MockSTTProvider:
 class _MockTTSProvider:
     def __init__(self) -> None:
         self.speaking = False
-        self.english_voice = "Daniel"
-        self.bangla_voice = "Piya"
-        self.rate = 0.5
+        self.voice = "Daniel"
+        self.gender = "male"
+        self.speed = 1.0
         self.volume = 0.9
         self.spoken: list[str] = []
 
@@ -98,17 +98,17 @@ class _MockTTSProvider:
     def configure(
         self,
         *,
-        english_voice: str | None = None,
-        bangla_voice: str | None = None,
-        rate: float | None = None,
+        voice: str | None = None,
+        gender: str | None = None,
+        speed: float | None = None,
         volume: float | None = None,
     ) -> None:
-        if english_voice:
-            self.english_voice = english_voice
-        if bangla_voice:
-            self.bangla_voice = bangla_voice
-        if rate is not None:
-            self.rate = rate
+        if voice:
+            self.voice = voice
+        if gender:
+            self.gender = gender
+        if speed is not None:
+            self.speed = speed
         if volume is not None:
             self.volume = volume
 
@@ -120,7 +120,7 @@ class _MockTTSProvider:
     def stop(self) -> None:
         self.speaking = False
 
-    def list_voices(self):
+    def list_voices(self, **_kwargs):
         return ()
 
 
@@ -169,7 +169,8 @@ def test_phase05_qml_loads_with_zero_warnings_and_voice_defaults(tmp_path: Path)
         assert bridge.micPermissionText == "Not Requested"
         assert bridge.sttModelSlug == "whisper-small-q5_1"
         assert bridge.ttsEnabled is True
-        assert bridge.ttsEnglishVoice == "Daniel"
+        assert bridge.ttsAutoSpeak is False
+        assert bridge.ttsVoice == "am_michael"
         assert bridge.pttShortcut == "Ctrl+Space"
     finally:
         for obj in engine.rootObjects():
@@ -245,19 +246,19 @@ def test_ui_bridge_voice_ptt_cancel_double_clap_and_settings_persistence(tmp_pat
         assert "disabled" in bridge.voiceErrorText.lower()
 
         bridge.saveAllPreferences(
-            LanguageMode.BANGLA_ENGLISH.value,
+            LanguageMode.ENGLISH.value,
             MemoryProfile.BALANCED.value,
             True,
             "qwen2.5-1.5b-4bit",
             "whisper-small-q5_1",
             False,
             "Samantha",
-            0.7,
+            1.4,
             0.8,
         )
         assert bridge.doubleClapEnabled is True
         assert bridge.ttsEnabled is False
-        assert bridge.ttsEnglishVoice == "Samantha"
+        assert bridge.ttsVoice == "Samantha"
 
         bridge.toggleDoubleClapMonitoring()
         assert bridge.doubleClapMonitoring is True
@@ -266,8 +267,8 @@ def test_ui_bridge_voice_ptt_cancel_double_clap_and_settings_persistence(tmp_pat
         reloaded = load_config(config_path=cfg_path, env={})
         assert reloaded.activation.double_clap_enabled is True
         assert reloaded.voice.tts_enabled is False
-        assert reloaded.voice.tts_english_voice == "Samantha"
-        assert reloaded.voice.tts_rate == pytest.approx(0.7)
+        assert reloaded.voice.tts_voice == "Samantha"
+        assert reloaded.voice.tts_speed == pytest.approx(1.4)
         assert reloaded.voice.tts_volume == pytest.approx(0.8)
     finally:
         bridge.shutdown()

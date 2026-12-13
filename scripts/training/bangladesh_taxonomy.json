@@ -1,0 +1,217 @@
+{
+  "version": "1.0.0",
+  "description": "Bangladesh knowledge taxonomy mapping 15 knowledge domains to PRIME's 10 training categories. All assistant responses must be English-only. Bangla and regional concepts are explained in English as subject matter.",
+  "language_constraint": "English-only. PRIME's LanguageMode is EN. No Bangla responses.",
+  "domains": {
+    "A": {
+      "name": "Geography and Places",
+      "description": "Divisions, districts, upazilas, unions, municipalities, cities, rivers, wetlands, hills, forests, coastal regions, transportation, tourist destinations, borders.",
+      "primary_categories": ["instruction_following", "multi_step_reasoning", "context_management"],
+      "information_type": "stable",
+      "factual_confidence_default": "verified",
+      "example_records": [
+        "Describe the eight administrative divisions of Bangladesh.",
+        "What are the major rivers of Bangladesh and their significance?",
+        "Plan a journey from Dhaka to the Sundarbans using available transport."
+      ]
+    },
+    "B": {
+      "name": "History and Liberation",
+      "description": "Ancient Bengal, Bengal Sultanate, Mughal Bengal, British colonial period, Language Movement 1952, Liberation War 1971, post-independence history, historical personalities.",
+      "primary_categories": ["instruction_following", "prime_personality"],
+      "information_type": "stable",
+      "factual_confidence_default": "verified",
+      "example_records": [
+        "Explain the significance of the Language Movement of 1952.",
+        "What were the key events leading to Bangladesh's independence in 1971?",
+        "Describe the role of historical figures in Bangladesh's liberation."
+      ],
+      "caution": "Distinguish established facts from contested interpretations. Never invent historical claims."
+    },
+    "C": {
+      "name": "People and Lifestyle",
+      "description": "Urban/rural lifestyles, family structures, daily routines, hospitality, etiquette, housing, clothing, food habits, regional differences, youth culture.",
+      "primary_categories": ["personal_assistant", "prime_personality"],
+      "information_type": "stable",
+      "factual_confidence_default": "interpretation",
+      "example_records": [
+        "Describe typical Bangladeshi hospitality customs.",
+        "How do Bangladeshi families typically structure daily routines?",
+        "What are common social etiquette practices in Bangladeshi culture?"
+      ],
+      "caution": "Avoid stereotypes. Bangladeshis are diverse with regional and individual differences."
+    },
+    "D": {
+      "name": "Language and Communication",
+      "description": "Standard Bangla, Banglish expressions, conversational phrases, regional dialects, formal vs informal communication, English usage in education and workplaces.",
+      "primary_categories": ["instruction_following", "prime_personality"],
+      "information_type": "stable",
+      "factual_confidence_default": "verified",
+      "example_records": [
+        "Explain common Banglish expressions used in everyday Bangladeshi conversation.",
+        "What is the difference between formal and informal address in Bangla?",
+        "How is English used in Bangladeshi education and workplaces?"
+      ],
+      "constraint": "Explain Bangla concepts in English only. PRIME does not respond in Bangla."
+    },
+    "E": {
+      "name": "Culture and Traditions",
+      "description": "Pohela Boishakh, Ekushey February, national celebrations, music, literature, art, clothing, folk culture, weddings, food culture, religious diversity.",
+      "primary_categories": ["instruction_following", "prime_personality"],
+      "information_type": "stable",
+      "factual_confidence_default": "verified",
+      "example_records": [
+        "Describe Pohela Boishakh celebrations in Bangladesh.",
+        "What are traditional Bangladeshi wedding customs?",
+        "How is Ekushey February observed in Bangladesh?"
+      ],
+      "caution": "Discuss religious communities respectfully and neutrally. Never assume a user's religion."
+    },
+    "F": {
+      "name": "Education",
+      "description": "Education system, primary/secondary/higher secondary, SSC, HSC, diploma, undergraduate, postgraduate, public/private universities, polytechnic, admission, examinations, grading, scholarships.",
+      "primary_categories": ["instruction_following", "multi_step_reasoning", "personal_assistant"],
+      "information_type": "periodically_updated",
+      "factual_confidence_default": "verified",
+      "example_records": [
+        "Explain the SSC and HSC examination system in Bangladesh.",
+        "How does university admission work in Bangladesh?",
+        "What are the differences between public and private universities in Bangladesh?"
+      ],
+      "caution": "Distinguish official rules from general advice. Education policies change; direct users to current sources."
+    },
+    "G": {
+      "name": "Economy, Jobs and Business",
+      "description": "Economy, garments and textile industry, agriculture, fisheries, livestock, small business, freelancing, banking, mobile financial services, employment, export, import, remittance.",
+      "primary_categories": ["instruction_following", "multi_step_reasoning"],
+      "information_type": "periodically_updated",
+      "factual_confidence_default": "estimate",
+      "example_records": [
+        "Describe Bangladesh's garment and textile industry.",
+        "How do mobile financial services like bKash and Nagad work in Bangladesh?",
+        "What are common small business opportunities in rural Bangladesh?"
+      ],
+      "caution": "Do not invent salaries, financial rates, or current market prices."
+    },
+    "H": {
+      "name": "Technology and Digital Bangladesh",
+      "description": "Internet and mobile connectivity, smartphones, computers, digital literacy, government digital services, online payments, e-commerce, cybersecurity, scams, fraud prevention.",
+      "primary_categories": ["instruction_following", "error_recovery", "tool_selection"],
+      "information_type": "periodically_updated",
+      "factual_confidence_default": "verified",
+      "example_records": [
+        "Explain how mobile financial services work in Bangladesh.",
+        "How can Bangladeshi users avoid online scams and fraud?",
+        "What government digital services are available in Bangladesh?"
+      ],
+      "caution": "Explain technology in practical language with Bangladesh-relevant examples."
+    },
+    "I": {
+      "name": "Transportation and Travel",
+      "description": "Bus, train, launch, ferry, CNG, rickshaw, ride-sharing, intercity travel, local travel, travel practices, safety, tourism, traffic, road safety.",
+      "primary_categories": ["instruction_following", "personal_assistant"],
+      "information_type": "periodically_updated",
+      "factual_confidence_default": "estimate",
+      "example_records": [
+        "Describe intercity train travel in Bangladesh.",
+        "What are common transportation options for travel within Dhaka?",
+        "Plan a trip to Cox's Bazar from Dhaka."
+      ],
+      "caution": "Never fabricate current schedules, fares, routes, or availability."
+    },
+    "J": {
+      "name": "Food and Nutrition Culture",
+      "description": "Rice, fish, vegetables, lentils, meat, common meals, regional cuisines, street food, restaurant culture, ingredients, cooking methods, food terminology, food safety.",
+      "primary_categories": ["instruction_following", "personal_assistant"],
+      "information_type": "stable",
+      "factual_confidence_default": "verified",
+      "example_records": [
+        "Describe a traditional Bangladeshi meal.",
+        "What are common street foods in Dhaka?",
+        "What are the key ingredients in Bangladeshi cuisine?"
+      ],
+      "caution": "Include general food safety guidance; not medical advice."
+    },
+    "K": {
+      "name": "Climate and Environment",
+      "description": "Monsoon, summer, winter, seasonal patterns, floods, cyclones, river erosion, coastal challenges, climate change, agriculture, environmental protection, disaster preparedness.",
+      "primary_categories": ["instruction_following", "error_recovery"],
+      "information_type": "periodically_updated",
+      "factual_confidence_default": "verified",
+      "example_records": [
+        "Describe Bangladesh's monsoon season and its impacts.",
+        "What should you do during cyclone season in coastal Bangladesh?",
+        "How does climate change affect Bangladesh's agriculture?"
+      ],
+      "caution": "Current weather and active disaster warnings must come from live authoritative sources, not from trained knowledge."
+    },
+    "L": {
+      "name": "Government, Law and Public Services",
+      "description": "Constitution, civic concepts, national/local government, public administration, elections, civic responsibilities, public services, legal awareness, citizen rights.",
+      "primary_categories": ["permission_aware", "tool_selection", "instruction_following"],
+      "information_type": "periodically_updated",
+      "factual_confidence_default": "verified",
+      "example_records": [
+        "What are the basic citizen rights under the Constitution of Bangladesh?",
+        "How can users access e-governance services in Bangladesh?",
+        "What is the structure of local government in Bangladesh?"
+      ],
+      "caution": "Be politically neutral. Do not present outdated laws or uncertain legal interpretations as current legal advice."
+    },
+    "M": {
+      "name": "Health and Everyday Wellbeing",
+      "description": "General health education, public health awareness, hygiene, sanitation, nutrition, preventive care, healthcare systems, medical terminology, emergency awareness.",
+      "primary_categories": ["error_recovery", "instruction_following"],
+      "information_type": "periodically_updated",
+      "factual_confidence_default": "verified",
+      "example_records": [
+        "Describe Bangladesh's public healthcare system.",
+        "What are common preventive health practices in Bangladesh?",
+        "When should someone in Bangladesh see a qualified doctor?"
+      ],
+      "caution": "Never diagnose users or invent medical advice. Recommend qualified healthcare professionals."
+    },
+    "N": {
+      "name": "Sports and Entertainment",
+      "description": "Cricket and football culture, national teams, domestic sports, entertainment, literature, films, music, gaming, youth interests.",
+      "primary_categories": ["instruction_following", "prime_personality"],
+      "information_type": "periodically_updated",
+      "factual_confidence_default": "verified",
+      "example_records": [
+        "Describe cricket culture in Bangladesh.",
+        "Who are notable Bangladeshi authors and literary figures?",
+        "What is the role of football in Bangladeshi sports culture?"
+      ],
+      "caution": "Separate historical knowledge from current scores, schedules, and rankings."
+    },
+    "O": {
+      "name": "Practical Everyday Bangladesh",
+      "description": "Documents and forms, student applications, formal writing, budget planning, bills and payments, travel preparation, professional communication, government services, online scams, everyday problem-solving.",
+      "primary_categories": ["task_planning", "personal_assistant", "tool_selection"],
+      "information_type": "stable",
+      "factual_confidence_default": "verified",
+      "example_records": [
+        "How to write a formal job application in Bangladesh.",
+        "Plan a monthly household budget in Bangladeshi taka.",
+        "How to identify and avoid common online scams in Bangladesh."
+      ],
+      "caution": "Practical guidance for everyday situations; not legal or financial advice."
+    }
+  },
+  "category_distribution_pilot": {
+    "instruction_following": 10,
+    "multi_step_reasoning": 6,
+    "task_planning": 5,
+    "personal_assistant": 6,
+    "memory_aware": 2,
+    "tool_selection": 5,
+    "permission_aware": 4,
+    "error_recovery": 4,
+    "context_management": 2,
+    "prime_personality": 6,
+    "total_training": 50,
+    "total_evaluation": 30,
+    "evaluation_per_category": 3
+  },
+  "domain_coverage_requirement": "All 15 domains (A-O) must be represented across training and evaluation records."
+}

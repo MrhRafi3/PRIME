@@ -74,7 +74,7 @@ class WhisperCppSTTProvider:
         samples: np.ndarray,
         *,
         sample_rate: int = 16000,
-        language: SpeechLanguage = SpeechLanguage.AUTO_BN_EN,
+        language: SpeechLanguage = SpeechLanguage.ENGLISH,
         cancel_event: threading.Event | None = None,
     ) -> STTResult:
         """Transcribe 16 kHz mono float32 PCM samples strictly locally."""
@@ -98,13 +98,8 @@ class WhisperCppSTTProvider:
         kwargs: dict[str, Any] = {
             "abort_callback": _should_abort,
             "n_threads": self._n_threads,
+            "language": "en",
         }
-        if language == SpeechLanguage.BANGLA:
-            kwargs["language"] = "bn"
-        elif language == SpeechLanguage.ENGLISH:
-            kwargs["language"] = "en"
-        else:
-            kwargs["language"] = "auto"
 
         with self._lock:
             if self._model is None:
@@ -133,7 +128,7 @@ class WhisperCppSTTProvider:
         if not pcm_bytes:
             return STTResult(
                 text="",
-                language=SpeechLanguage.AUTO_BN_EN,
+                language=SpeechLanguage.ENGLISH,
                 confidence=0.0,
                 duration_ms=0,
             )

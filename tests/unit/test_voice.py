@@ -38,7 +38,7 @@ from prime.voice.double_clap import DoubleClapConfig, DoubleClapDetector, Double
 from prime.voice.service import VoiceCoordinator
 from prime.voice.stt.registry import ApprovedSTTModel, STTModelRegistry, STTModelSecurityError
 from prime.voice.stt.whisper_provider import WhisperCppSTTProvider
-from prime.voice.tts.avspeech_provider import AVSpeechTTSProvider, contains_bangla
+from prime.voice.tts.avspeech_provider import AVSpeechTTSProvider
 
 
 class _FakeStream:
@@ -321,10 +321,10 @@ def test_whisper_provider_in_memory_transcription_cancel_and_no_network(
 
     # Non-silent PCM array transcribes strictly in memory
     tone = (np.sin(np.linspace(0, 200, 16000)) * 0.25).astype(np.float32)
-    res = provider.transcribe_array(tone, language=SpeechLanguage.AUTO_BN_EN)
+    res = provider.transcribe_array(tone, language=SpeechLanguage.ENGLISH)
     assert res.text == "Amar sonar Bangla, PRIME status?"
     assert len(calls["transcribe_kwargs"]) == 1
-    assert calls["transcribe_kwargs"][0][1]["language"] == "auto"
+    assert calls["transcribe_kwargs"][0][1]["language"] == "en"
 
     # PCM int16 bridge works too
     pcm_bytes = (tone * 32767.0).astype(np.int16).tobytes()
@@ -348,23 +348,16 @@ def test_avspeech_tts_bangla_english_selection_and_cancel(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     state = _install_fake_avfaudio(monkeypatch)
-    tts = AVSpeechTTSProvider(english_voice="Daniel", bangla_voice="Piya", rate=0.6, volume=0.85)
-
-    assert contains_bangla("আমি ভালো আছি") is True
-    assert contains_bangla("Ami bhalo achi") is False
+    tts = AVSpeechTTSProvider(voice="Daniel", gender="male", speed=1.2, volume=0.85)
 
     voices = tts.list_voices()
-    assert {v.name for v in voices} == {"Daniel", "Piya"}
+    assert {v.name for v in voices} == {"Daniel"}
 
     finished = threading.Event()
     assert tts.speak("Hello Rafi", blocking=True, on_finished=finished.set) is True
     assert finished.is_set()
     assert state["spoken"][-1] == ("Hello Rafi", "Daniel")
-    assert state["rate"] == pytest.approx(0.6)
     assert state["volume"] == pytest.approx(0.85)
-
-    assert tts.speak("সুপ্রভাত রাফি", language=SpeechLanguage.AUTO_BN_EN, blocking=True) is True
-    assert state["spoken"][-1] == ("সুপ্রভাত রাফি", "Piya")
 
     tts.stop()
     assert tts.is_speaking is False
@@ -530,7 +523,7 @@ def test_voice_coordinator_opt_in_permission_and_prime_app_pipeline(
 
         reply = app.submit_text_message(stt_res.text)
         assert reply.assistant_text == "System healthy on M1."
-        assert app.speak_reply(reply.assistant_text) is True
+        assert app.speak_reply(reply.assistant_text, force=True) is True
         # Fake AVSpeechSynthesizer completes cleanly after speakUtterance_
         assert tts_state["spoken"][-1][0] == "System healthy on M1."
         app.stop_speaking()
@@ -551,9 +544,11 @@ ptt_shortcut = "Alt+Space"
 [voice]
 stt_model_slug = "whisper-large-v3-turbo-q5_0"
 tts_enabled = false
-tts_english_voice = "Samantha"
-tts_bangla_voice = "Piya"
-tts_rate = 0.65
+tts_auto_speak = false
+tts_engine = "avspeech"
+tts_gender = "female"
+tts_voice = "Samantha"
+tts_speed = 1.25
 tts_volume = 0.75
 """,
         encoding="utf-8",
@@ -566,8 +561,11 @@ tts_volume = 0.75
     assert cfg.activation.ptt_shortcut == "Alt+Space"
     assert cfg.voice.stt_model_slug == "whisper-large-v3-turbo-q5_0"
     assert cfg.voice.tts_enabled is False
-    assert cfg.voice.tts_english_voice == "Samantha"
-    assert cfg.voice.tts_rate == pytest.approx(0.65)
+    assert cfg.voice.tts_auto_speak is False
+    assert cfg.voice.tts_engine == "avspeech"
+    assert cfg.voice.tts_gender == "female"
+    assert cfg.voice.tts_voice == "Samantha"
+    assert cfg.voice.tts_speed == pytest.approx(1.25)
     assert cfg.voice.tts_volume == pytest.approx(0.75)
 
     # Disabling double-clap stops active monitoring immediately
@@ -591,5 +589,67 @@ tts_volume = 0.75
         app.update_settings(double_clap_enabled=False, persist=False)
         assert app.get_voice_snapshot().double_clap_monitoring is False
         assert streams[0].stopped is True
+    finally:
+        app.shutdown()
+
+
+@pytest.mark.unit
+def test_tts_manager_male_female_auto_speak_and_legacy_migration(tmp_path: Path) -> None:
+    from prime.config.settings import LanguageMode, VoiceConfig
+    from prime.voice.tts.kokoro_provider import KokoroTTSProvider
+    from prime.voice.tts.manager import TTSManager
+
+    # Legacy bn-en config migrates safely to English-only
+    legacy_cfg = tmp_path / "legacy.toml"
+    legacy_cfg.write_text(
+        """
+[ai]
+language_mode = "bn-en"
+
+[voice]
+tts_english_voice = "Daniel"
+tts_bangla_voice = "Piya"
+tts_rate = 0.5
+""",
+        encoding="utf-8",
+    )
+    migrated = load_config(
+        config_path=legacy_cfg,
+        env={"PRIME_DATA_DIR": str(tmp_path / "d"), "PRIME_LOG_DIR": str(tmp_path / "l")},
+    )
+    assert migrated.ai.language_mode == LanguageMode.ENGLISH
+    assert migrated.voice.tts_auto_speak is False
+    assert migrated.voice.tts_voice == "Daniel"
+    assert migrated.voice.tts_speed == pytest.approx(1.0)
+
+    # Kokoro voice list has distinct male & female English voices
+    male_voices = KokoroTTSProvider.list_voices(gender="male")
+    female_voices = KokoroTTSProvider.list_voices(gender="female")
+    assert len(male_voices) >= 2
+    assert len(female_voices) >= 2
+    assert {v.voice_id for v in male_voices}.isdisjoint({v.voice_id for v in female_voices})
+
+    # TTSManager falls back to AVSpeech when Kokoro directory is absent
+    tts_dir = tmp_path / "tts"
+    manager = TTSManager(tts_dir, VoiceConfig(tts_engine="kokoro", tts_auto_speak=False))
+    assert manager.is_kokoro_installed is False
+    assert manager.active_engine == "avspeech"
+
+    # Auto-speak OFF by default blocks unforced speak_reply, allows forced Speak & preview
+    app = PrimeApp(migrated, platform_override="darwin")
+    app.bootstrap()
+    spoken_calls: list[str] = []
+    app.voice.speak = lambda text, **_kw: spoken_calls.append(text) or True  # type: ignore[method-assign]
+    app.voice.preview_voice = lambda **_kw: spoken_calls.append("PREVIEW") or True  # type: ignore[method-assign]
+    try:
+        assert app.speak_reply("Hello", force=False) is False
+        assert spoken_calls == []
+        assert app.speak_reply("Hello", force=True) is True
+        assert spoken_calls == ["Hello"]
+        assert app.preview_voice() is True
+        assert spoken_calls == ["Hello", "PREVIEW"]
+        app.update_settings(tts_auto_speak=True, persist=False)
+        assert app.speak_reply("Auto", force=False) is True
+        assert spoken_calls[-1] == "Auto"
     finally:
         app.shutdown()

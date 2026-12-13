@@ -22,7 +22,6 @@ class ApprovedSTTModel:
     estimated_ram_mb: int
     sha256: str
     license_name: str = "MIT"
-    supports_bangla: bool = True
 
 
 APPROVED_STT_MODELS: dict[str, ApprovedSTTModel] = {
@@ -35,7 +34,6 @@ APPROVED_STT_MODELS: dict[str, ApprovedSTTModel] = {
         estimated_ram_mb=500,
         sha256="ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb",
         license_name="MIT",
-        supports_bangla=True,
     ),
     "whisper-large-v3-turbo-q5_0": ApprovedSTTModel(
         slug="whisper-large-v3-turbo-q5_0",
@@ -46,7 +44,6 @@ APPROVED_STT_MODELS: dict[str, ApprovedSTTModel] = {
         estimated_ram_mb=1100,
         sha256="394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2",
         license_name="MIT",
-        supports_bangla=True,
     ),
 }
 

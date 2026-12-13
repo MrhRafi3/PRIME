@@ -17,7 +17,7 @@ class ContextAssembler:
         self,
         memory_store: MemoryStore,
         *,
-        language_mode: LanguageMode = LanguageMode.BANGLA_ENGLISH,
+        language_mode: LanguageMode = LanguageMode.ENGLISH,
         prompt_path: Path | None = None,
         max_history_messages: int = 10,
         max_chars_budget: int = 8000,
@@ -37,7 +37,7 @@ class ContextAssembler:
     ) -> tuple[ChatMessage, ...]:
         """Build bounded multi-turn messages including external system prompt and notes."""
         notes = self._memory.search_memory(query_hint or user_input, limit=5)
-        formatted_notes = tuple(f"{n.key}: {n.content}" for n in notes)
+        formatted_notes = tuple(f"{n.key}: {n.content}" for n in notes if n.content.strip())
         system_prompt = load_system_prompt(
             prompt_path=self._prompt_path,
             language_mode=self._language_mode,

@@ -48,6 +48,8 @@ SOFTWARE.
 - **pywhispercpp** (`1.5.1`) & bundled `whisper.cpp` Metal/CPU runtime — **MIT License** (`Copyright (c) 2023-2026 A.B. / Georgi Gerganov & whisper.cpp contributors`).
 - **sounddevice** (`0.5.6`) — **MIT License** (`Copyright (c) 2015-2025 Matthias Geier`), wrapping bundled **PortAudio** (`V19.7.0-devel`, **MIT-style permissive license**).
 - **pyobjc-framework-AVFoundation** (`13.1`, pulling `pyobjc-core`, `pyobjc-framework-Cocoa`, `pyobjc-framework-CoreAudio`, `pyobjc-framework-Quartz`) — **MIT License** (`Copyright (c) 2002-2026 Ronald Oussoren and contributors`), bridging Apple macOS `AVFoundation` (`AVCaptureDevice`) and `AVFAudio` (`AVSpeechSynthesizer`) system frameworks.
+- **sherpa-onnx** (`1.10.46`) — **Apache License 2.0** (`Copyright (c) Next-gen Kaldi contributors`), running offline keyword spotting (`sherpa-onnx-kws-zipformer-gigaspeech`), Silero VAD v4, and Kokoro-82M neural English TTS.
+- **Kokoro-82M (`kokoro-en-v0_19`)** — **Apache License 2.0** (`hexgrad/Kokoro-82M` model weights, packaged by `k2-fsa/sherpa-onnx`); includes bundled `espeak-ng-data` phonemizer tables (**GPL-3.0**) stored separately in the user's local models directory (`~/Library/Application Support/PRIME/models/tts/kokoro-en-v0_19`).
 - **huggingface-hub** (`2.4.0`), **transformers** (`5.24.1`), **tokenizers** (`0.23.3`), **safetensors** (`0.8.0`), **sentencepiece** (`0.2.3`) — **Apache License 2.0**.
 - **numpy** (`2.5.5`), **pydantic** (`2.14.4`), **jinja2** (`3.1.6`), **pyyaml** (`6.0.4`), **typer** (`0.29.2`), **rich** (`15.0.0`), **httpx** / **anyio** / **click** — **MIT / BSD-3-Clause** permissive licenses.
 

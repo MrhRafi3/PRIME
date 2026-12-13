@@ -28,7 +28,7 @@ def test_default_config_identity_and_safety(tmp_path: Path) -> None:
     assert cfg.identity.owner == "MrhRafi3"
     assert cfg.ai.local_only is True
     assert cfg.ai.memory_profile == MemoryProfile.BALANCED
-    assert cfg.ai.language_mode == LanguageMode.BANGLA_ENGLISH
+    assert cfg.ai.language_mode == LanguageMode.ENGLISH
     assert cfg.activation.push_to_talk_enabled is True
     assert cfg.activation.double_clap_enabled is False
     assert cfg.activation.wake_word_enabled is False

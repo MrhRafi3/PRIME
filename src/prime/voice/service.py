@@ -28,6 +28,7 @@ from prime.voice.permissions import check_microphone_permission, request_microph
 from prime.voice.stt.registry import STTModelRegistry
 from prime.voice.stt.whisper_provider import WhisperCppSTTProvider
 from prime.voice.tts.avspeech_provider import AVSpeechTTSProvider, LocalVoiceInfo
+from prime.voice.tts.manager import TTSEngineInfo, TTSManager, TTSVoiceOption
 from prime.voice.wake.registry import WakeModelRegistry
 from prime.voice.wake.sherpa_provider import SherpaWakeWordEngine, SileroVADDetector
 
@@ -44,10 +45,14 @@ class VoiceStatusSnapshot:
     stt_model_slug: str
     stt_model_available: bool
     tts_enabled: bool
-    tts_english_voice: str
-    tts_bangla_voice: str
-    tts_rate: float
+    tts_auto_speak: bool
+    tts_engine: str
+    tts_gender: str
+    tts_voice: str
+    tts_speed: float
     tts_volume: float
+    kokoro_installed: bool = False
+    kokoro_loaded: bool = False
     always_on_opted_in: bool = False
     wake_word_enabled: bool = False
     background_mic_enabled: bool = False
@@ -68,12 +73,14 @@ class VoiceCoordinator:
         *,
         activation_config: ActivationConfig | None = None,
         wake_registry: WakeModelRegistry | None = None,
+        tts_models_dir=None,
         double_clap_enabled: bool = False,
         clap_threshold: int = 2000,
         clap_min_interval_s: float = 0.1,
         clap_max_interval_s: float = 0.8,
         stt_provider: WhisperCppSTTProvider | None = None,
         tts_provider: AVSpeechTTSProvider | None = None,
+        tts_manager: TTSManager | None = None,
         wake_engine: SherpaWakeWordEngine | None = None,
         vad_detector: SileroVADDetector | None = None,
         permission_checker: Callable[[], PermissionState] | None = None,
@@ -98,12 +105,18 @@ class VoiceCoordinator:
         self._stt_registry = stt_registry
         self._wake_registry = wake_registry
         self._stt = stt_provider or WhisperCppSTTProvider()
-        self._tts = tts_provider or AVSpeechTTSProvider(
-            english_voice=voice_config.tts_english_voice,
-            bangla_voice=voice_config.tts_bangla_voice,
-            rate=voice_config.tts_rate,
-            volume=voice_config.tts_volume,
-        )
+        self._tts_provider = tts_provider
+        if tts_manager is not None:
+            self._tts = tts_manager
+        else:
+            from pathlib import Path
+
+            resolved_tts_dir = tts_models_dir or (stt_registry.stt_dir.parent / "tts")
+            self._tts = TTSManager(
+                Path(resolved_tts_dir),
+                voice_config,
+                avspeech=tts_provider,
+            )
         self._wake = wake_engine or SherpaWakeWordEngine(
             wake_phrase=self._activation.wake_phrase,
             boost_score=self._activation.wake_score,
@@ -171,8 +184,12 @@ class VoiceCoordinator:
         return self._stt
 
     @property
-    def tts_provider(self) -> AVSpeechTTSProvider:
+    def tts_manager(self) -> TTSManager:
         return self._tts
+
+    @property
+    def tts_provider(self) -> AVSpeechTTSProvider | TTSManager:
+        return self._tts_provider or self._tts
 
     @property
     def wake_engine(self) -> SherpaWakeWordEngine:
@@ -258,12 +275,7 @@ class VoiceCoordinator:
                 trigger_threshold=activation_config.wake_threshold,
             )
 
-        self._tts.configure(
-            english_voice=config.tts_english_voice,
-            bangla_voice=config.tts_bangla_voice,
-            rate=config.tts_rate,
-            volume=config.tts_volume,
-        )
+        self._tts.configure(config)
         self._hub.set_triggers(
             wake_enabled=self._wake_word_enabled and self._background_mic_enabled,
             double_clap_enabled=self._double_clap_enabled,
@@ -329,10 +341,14 @@ class VoiceCoordinator:
             stt_model_slug=slug,
             stt_model_available=self._stt_registry.is_installed(slug),
             tts_enabled=self._config.tts_enabled,
-            tts_english_voice=self._tts.english_voice,
-            tts_bangla_voice=self._tts.bangla_voice,
-            tts_rate=self._tts.rate,
-            tts_volume=self._tts.volume,
+            tts_auto_speak=self._config.tts_auto_speak,
+            tts_engine=self._tts.active_engine,
+            tts_gender=self._config.tts_gender,
+            tts_voice=self._config.tts_voice,
+            tts_speed=self._config.tts_speed,
+            tts_volume=self._config.tts_volume,
+            kokoro_installed=self._tts.is_kokoro_installed,
+            kokoro_loaded=self._tts.is_kokoro_loaded,
             always_on_opted_in=self._always_on_opted_in,
             wake_word_enabled=self._wake_word_enabled,
             background_mic_enabled=self._background_mic_enabled,
@@ -488,20 +504,18 @@ class VoiceCoordinator:
         self,
         samples: np.ndarray,
         *,
-        language_mode: LanguageMode = LanguageMode.BANGLA_ENGLISH,
+        language_mode: LanguageMode = LanguageMode.ENGLISH,
     ) -> STTResult:
+        _ = language_mode
         try:
             if samples.size == 0:
-                return STTResult(text="", language=SpeechLanguage.AUTO_BN_EN)
+                return STTResult(text="", language=SpeechLanguage.ENGLISH)
             if not self._stt.is_loaded:
                 self.load_stt()
             self._transcribing = True
-            speech_lang = (
-                SpeechLanguage.AUTO_BN_EN
-                if language_mode == LanguageMode.BANGLA_ENGLISH
-                else SpeechLanguage.ENGLISH
+            return self._stt.transcribe_array(
+                samples, sample_rate=16000, language=SpeechLanguage.ENGLISH
             )
-            return self._stt.transcribe_array(samples, sample_rate=16000, language=speech_lang)
         finally:
             self._transcribing = False
             if samples.size > 0:
@@ -510,7 +524,7 @@ class VoiceCoordinator:
     def stop_and_transcribe(
         self,
         *,
-        language_mode: LanguageMode = LanguageMode.BANGLA_ENGLISH,
+        language_mode: LanguageMode = LanguageMode.ENGLISH,
     ) -> STTResult:
         samples = self._capture.stop_and_consume()
         try:
@@ -570,28 +584,64 @@ class VoiceCoordinator:
         self,
         text: str,
         *,
-        language_mode: LanguageMode = LanguageMode.BANGLA_ENGLISH,
+        language_mode: LanguageMode = LanguageMode.ENGLISH,
         on_finished: Callable[[], None] | None = None,
+        blocking: bool = False,
+    ) -> bool:
+        _ = language_mode
+        if not self._config.tts_enabled:
+            if on_finished is not None:
+                on_finished()
+            return False
+        if self._tts_provider is not None:
+            return self._tts_provider.speak(
+                text,
+                language=SpeechLanguage.ENGLISH,
+                on_finished=on_finished,
+                blocking=blocking,
+            )
+        return self._tts.speak(text, on_finished=on_finished, blocking=blocking)
+
+    def preview_voice(
+        self,
+        *,
+        on_finished: Callable[[], None] | None = None,
+        blocking: bool = False,
     ) -> bool:
         if not self._config.tts_enabled:
             if on_finished is not None:
                 on_finished()
             return False
-        speech_lang = (
-            SpeechLanguage.AUTO_BN_EN
-            if language_mode == LanguageMode.BANGLA_ENGLISH
-            else SpeechLanguage.ENGLISH
-        )
-        return self._tts.speak(text, language=speech_lang, on_finished=on_finished)
+        if self._tts_provider is not None:
+            return self._tts_provider.speak(
+                "Hello, I am PRIME, running privately on your Mac.",
+                language=SpeechLanguage.ENGLISH,
+                on_finished=on_finished,
+                blocking=blocking,
+            )
+        return self._tts.preview_voice(on_finished=on_finished, blocking=blocking)
 
     def stop_speaking(self) -> None:
+        if self._tts_provider is not None:
+            self._tts_provider.stop()
         self._tts.stop()
 
-    def list_available_voices(self) -> tuple[LocalVoiceInfo, ...]:
-        return self._tts.list_voices()
+    def unload_tts(self) -> None:
+        self._tts.unload()
+
+    def available_tts_engines(self) -> tuple[TTSEngineInfo, ...]:
+        return self._tts.available_engines()
+
+    def list_available_voices(
+        self, *, engine: str | None = None, gender: str | None = None
+    ) -> tuple[TTSVoiceOption | LocalVoiceInfo, ...]:
+        if self._tts_provider is not None:
+            return self._tts_provider.list_voices(gender=gender)
+        return self._tts.list_voices(engine=engine, gender=gender)
 
     def shutdown(self) -> None:
-        self._tts.stop()
+        self.stop_speaking()
+        self._tts.unload()
         self._clap_monitor.stop()
         self._hub.stop_standby()
         self._capture.cancel()

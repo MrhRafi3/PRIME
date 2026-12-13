@@ -90,6 +90,51 @@ class MemoryStore:
             conv_id = int(cursor.lastrowid)
         return ConversationRecord(id=conv_id, title=clean_title, created_at=now, updated_at=now)
 
+    def list_conversations(self, *, limit: int = 50) -> list[ConversationRecord]:
+        if limit < 1:
+            raise MemoryPolicyError("limit must be >= 1")
+        conn = self._require_conn()
+        rows = conn.execute(
+            """
+            SELECT id, title, created_at, updated_at
+            FROM conversations
+            ORDER BY updated_at DESC, id DESC
+            LIMIT ?
+            """,
+            (limit,),
+        ).fetchall()
+        return [
+            ConversationRecord(
+                id=int(r["id"]),
+                title=str(r["title"]),
+                created_at=str(r["created_at"]),
+                updated_at=str(r["updated_at"]),
+            )
+            for r in rows
+        ]
+
+    def rename_conversation(self, conversation_id: int, title: str) -> bool:
+        clean_title = title.strip()
+        if not clean_title:
+            raise MemoryPolicyError("Conversation title cannot be empty.")
+        now = _utc_now()
+        conn = self._require_conn()
+        with conn:
+            cursor = conn.execute(
+                "UPDATE conversations SET title = ?, updated_at = ? WHERE id = ?",
+                (clean_title, now, conversation_id),
+            )
+        return cursor.rowcount > 0
+
+    def delete_conversation(self, conversation_id: int) -> bool:
+        conn = self._require_conn()
+        with conn:
+            cursor = conn.execute(
+                "DELETE FROM conversations WHERE id = ?",
+                (conversation_id,),
+            )
+        return cursor.rowcount > 0
+
     def add_message(
         self,
         conversation_id: int,
@@ -209,6 +254,21 @@ class MemoryStore:
             return None
         return self._row_to_entry(row)
 
+    def list_memories(self, *, limit: int = 100) -> list[MemoryEntry]:
+        if limit < 1:
+            raise MemoryPolicyError("limit must be >= 1")
+        conn = self._require_conn()
+        rows = conn.execute(
+            """
+            SELECT id, category, entry_key, content, sensitivity, created_at, updated_at
+            FROM memory_entries
+            ORDER BY updated_at DESC, id DESC
+            LIMIT ?
+            """,
+            (limit,),
+        ).fetchall()
+        return [self._row_to_entry(r) for r in rows]
+
     def search_memory(self, query: str, *, limit: int = 10) -> list[MemoryEntry]:
         if limit < 1:
             raise MemoryPolicyError("limit must be >= 1")
@@ -220,20 +280,23 @@ class MemoryStore:
         if self._fts5_enabled:
             fts_query = _sanitize_fts_query(cleaned)
             if fts_query:
-                rows = conn.execute(
-                    """
-                    SELECT
-                        m.id, m.category, m.entry_key, m.content,
-                        m.sensitivity, m.created_at, m.updated_at
-                    FROM memory_fts f
-                    JOIN memory_entries m ON m.id = f.rowid
-                    WHERE memory_fts MATCH ?
-                    ORDER BY rank
-                    LIMIT ?
-                    """,
-                    (fts_query, limit),
-                ).fetchall()
-                return [self._row_to_entry(r) for r in rows]
+                try:
+                    rows = conn.execute(
+                        """
+                        SELECT
+                            m.id, m.category, m.entry_key, m.content,
+                            m.sensitivity, m.created_at, m.updated_at
+                        FROM memory_fts f
+                        JOIN memory_entries m ON m.id = f.rowid
+                        WHERE memory_fts MATCH ?
+                        ORDER BY rank
+                        LIMIT ?
+                        """,
+                        (fts_query, limit),
+                    ).fetchall()
+                    return [self._row_to_entry(r) for r in rows]
+                except sqlite3.OperationalError:
+                    pass
 
         like_pattern = f"%{cleaned}%"
         rows = conn.execute(

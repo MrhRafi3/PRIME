@@ -200,16 +200,31 @@ class MLXProvider:
 
         try:
             import mlx_lm
-            from mlx_lm.sample_utils import make_sampler
+            from mlx_lm.sample_utils import make_logits_processors, make_sampler
 
-            sampler = make_sampler(temp=request.temperature, top_p=request.top_p)
+            sampler = make_sampler(
+                temp=request.temperature,
+                top_p=request.top_p,
+                min_p=request.min_p,
+            )
+            logits_processors = (
+                make_logits_processors(
+                    repetition_penalty=request.repetition_penalty,
+                    repetition_context_size=request.repetition_context_size,
+                )
+                if request.repetition_penalty > 1.0
+                else None
+            )
             token_count = 0
+            in_think_block = False
+            pending_buf = ""
             for resp in mlx_lm.stream_generate(
                 self._model,
                 self._tokenizer,
                 prompt=prompt,
                 max_tokens=request.max_tokens,
                 sampler=sampler,
+                logits_processors=logits_processors,
             ):
                 if self._cancel_event.is_set() or (cancel_event and cancel_event.is_set()):
                     elapsed = max(0.001, time.perf_counter() - start)
@@ -224,13 +239,40 @@ class MLXProvider:
 
                 token_count = int(getattr(resp, "generation_tokens", token_count + 1))
                 tps = float(getattr(resp, "generation_tps", 0.0))
-                yield StreamChunk(
-                    text=str(getattr(resp, "text", "")),
-                    token_count=token_count,
-                    tokens_per_sec=round(tps, 2),
-                    finish_reason=getattr(resp, "finish_reason", None),
-                    peak_memory_gb=float(getattr(resp, "peak_memory", 0.0)),
-                )
+                raw_delta = str(getattr(resp, "text", ""))
+                # Strip any leaked <think>...</think> blocks cleanly during streaming.
+                pending_buf += raw_delta
+                out_text = ""
+                while pending_buf:
+                    if in_think_block:
+                        end_idx = pending_buf.find("</think>")
+                        if end_idx == -1:
+                            if len(pending_buf) > 16:
+                                pending_buf = pending_buf[-16:]
+                            break
+                        pending_buf = pending_buf[end_idx + len("</think>") :].lstrip("\n")
+                        in_think_block = False
+                    else:
+                        start_idx = pending_buf.find("<think>")
+                        if start_idx != -1:
+                            out_text += pending_buf[:start_idx]
+                            pending_buf = pending_buf[start_idx + len("<think>") :]
+                            in_think_block = True
+                        elif pending_buf.endswith(("<", "<t", "<th", "<thi", "<thin", "<think")):
+                            break
+                        else:
+                            out_text += pending_buf
+                            pending_buf = ""
+
+                finish_reason = getattr(resp, "finish_reason", None)
+                if out_text or finish_reason is not None:
+                    yield StreamChunk(
+                        text=out_text,
+                        token_count=token_count,
+                        tokens_per_sec=round(tps, 2),
+                        finish_reason=finish_reason,
+                        peak_memory_gb=float(getattr(resp, "peak_memory", 0.0)),
+                    )
         except MemoryError as exc:
             self._status = ProviderStatus.ERROR
             self._last_error = f"MLX out-of-memory error: {exc}"

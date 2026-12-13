@@ -1,0 +1,76 @@
+# PRIME LoRA Training Configuration (Phase 3 - pending approval)
+#
+# This file defines the mlx-lm LoRA fine-tuning configuration for the Qwen2.5-1.5B-4bit
+# student model. Training has NOT been started. This is a design artifact only.
+#
+# Verified against installed mlx-lm v0.32.2 API signatures:
+#   from mlx_lm.tuner.trainer import TrainingArgs
+#   from mlx_lm.tuner import train
+
+base_model:
+  slug: "qwen2.5-1.5b-4bit"
+  path: "~/Library/Application Support/PRIME/models/qwen2.5-1.5b-4bit"
+  architecture: "Qwen2ForCausalLM"
+  quantization: "4bit (group_size=64, bits=4)"
+  estimated_ram_mb: 1400
+
+# LoRA configuration
+# Verified: mlx_lm.lora.LoRALinear.from_base() handles QuantizedLinear
+lora:
+  rank: 8
+  alpha: 16
+  dropout: 0.05
+  scale: 20.0
+  target_modules:
+    - q_proj
+    - k_proj
+    - v_proj
+    - o_proj
+    - gate_proj
+    - up_proj
+    - down_proj
+
+# Training args (mlx_lm.tuner.trainer.TrainingArgs)
+training:
+  batch_size: 4
+  iters: 600
+  val_batches: 25
+  steps_per_report: 10
+  steps_per_eval: 200
+  steps_per_save: 100
+  max_seq_length: 2048
+  adapter_file: "adapters.safetensors"
+  grad_checkpoint: false
+  grad_accumulation_steps: 1
+  clear_cache_threshold: 0
+
+# Optimizer
+optimizer:
+  type: "adamw"
+  learning_rate: 0.0002
+
+# Data
+data:
+  train_file: "scripts/training/output/train_pilot.jsonl"
+  eval_file: "scripts/training/output/eval_pilot.jsonl"
+  format: "jsonl"
+  dataset_type: "ChatDataset"  # mlx_lm.tuner.datasets.ChatDataset
+
+# Output
+output:
+  adapter_dir: "scripts/training/adapters/"
+  adapter_version: "v1.0.0-pilot"
+  fuse_into_base: false  # Recommended: fuse after training for zero runtime change
+
+# Hardware constraints (M1 8GB)
+memory:
+  unified_ram_gb: 8
+  model_weights_mb: 1400
+  estimated_training_headroom_mb: 4000
+
+# Runtime integration (PRIME)
+prime_runtime:
+  local_only: true
+  cloud_inference: false
+  adapter_loading_strategy: "fuse"  # or "adapter_path"
+  mlx_provider_load_param: "adapter_path"

@@ -22,7 +22,6 @@ class ApprovedModelSpec:
     memory_profile: MemoryProfile
     license_name: str
     max_context_tokens: int
-    supports_bangla: bool = True
     recommended: bool = False
 
 
@@ -36,7 +35,6 @@ APPROVED_MODELS: dict[str, ApprovedModelSpec] = {
         memory_profile=MemoryProfile.ECO,
         license_name="Apache-2.0",
         max_context_tokens=4096,
-        supports_bangla=True,
     ),
     "qwen3-1.7b-4bit": ApprovedModelSpec(
         slug="qwen3-1.7b-4bit",
@@ -47,7 +45,6 @@ APPROVED_MODELS: dict[str, ApprovedModelSpec] = {
         memory_profile=MemoryProfile.ECO,
         license_name="Apache-2.0",
         max_context_tokens=4096,
-        supports_bangla=True,
     ),
     "qwen2.5-3b-4bit": ApprovedModelSpec(
         slug="qwen2.5-3b-4bit",
@@ -58,7 +55,6 @@ APPROVED_MODELS: dict[str, ApprovedModelSpec] = {
         memory_profile=MemoryProfile.BALANCED,
         license_name="Apache-2.0",
         max_context_tokens=4096,
-        supports_bangla=True,
         recommended=True,
     ),
     "llama-3.2-3b-4bit": ApprovedModelSpec(
@@ -70,7 +66,6 @@ APPROVED_MODELS: dict[str, ApprovedModelSpec] = {
         memory_profile=MemoryProfile.BALANCED,
         license_name="Llama-3.2-Community",
         max_context_tokens=4096,
-        supports_bangla=True,
     ),
 }
 

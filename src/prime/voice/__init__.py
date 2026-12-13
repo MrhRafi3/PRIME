@@ -29,7 +29,12 @@ from prime.voice.stt import (
     STTModelSecurityError,
     WhisperCppSTTProvider,
 )
-from prime.voice.tts import AVSpeechTTSProvider, LocalVoiceInfo, contains_bangla
+from prime.voice.tts import (
+    AVSpeechTTSProvider,
+    KokoroTTSProvider,
+    LocalVoiceInfo,
+    TTSManager,
+)
 from prime.voice.wake import (
     APPROVED_WAKE_MODELS,
     ApprovedWakePackage,
@@ -55,6 +60,7 @@ __all__ = [
     "DoubleClapDetector",
     "DoubleClapMonitor",
     "HubMode",
+    "KokoroTTSProvider",
     "LocalVoiceInfo",
     "MonitorHubConfig",
     "STTModelRegistry",
@@ -64,6 +70,7 @@ __all__ = [
     "SherpaWakeWordEngine",
     "SileroVADDetector",
     "SpeechLanguage",
+    "TTSManager",
     "TTSProvider",
     "VoiceCoordinator",
     "VoicePipelineError",
@@ -75,7 +82,6 @@ __all__ = [
     "WhisperCppSTTProvider",
     "check_microphone_permission",
     "compute_rms",
-    "contains_bangla",
     "is_silent",
     "request_microphone_permission",
 ]

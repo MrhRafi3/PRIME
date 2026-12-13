@@ -127,6 +127,49 @@ def test_ui_bridge_activation_unavailable_ai_metrics_and_persistence(tmp_path: P
         assert reloaded.ai.language_mode == LanguageMode.ENGLISH
         assert reloaded.ai.memory_profile == MemoryProfile.ECO
         assert reloaded.activation.double_clap_enabled is False
+
+        # 5. Light Theme, Auto-load, Memory notes, and Conversation management
+        assert bridge.uiTheme == "light"
+        assert bridge.isDarkTheme is False
+
+        bridge.saveGeneralSettings("light", True)
+        reloaded2 = load_config(config_path=cfg_path, env={})
+        assert reloaded2.ai.ui_theme == "light"
+        assert reloaded2.ai.auto_load_model is True
+
+        # 6. Independent TTS controls (Auto-speak OFF by default, gender/voice, preview, stop)
+        assert bridge.ttsAutoSpeak is False
+        assert prime_app.speak_reply("Should not auto speak", force=False) is False
+        bridge.setTtsEngine("avspeech")
+        bridge.setTtsGender("female")
+        assert bridge.ttsGender == "female"
+        bridge.setTtsSpeed(1.2)
+        bridge.setTtsVolume(0.75)
+        bridge.setTtsAutoSpeak(True)
+        reloaded3 = load_config(config_path=cfg_path, env={})
+        assert reloaded3.voice.tts_engine == "avspeech"
+        assert reloaded3.voice.tts_gender == "female"
+        assert reloaded3.voice.tts_speed == pytest.approx(1.2)
+        assert reloaded3.voice.tts_volume == pytest.approx(0.75)
+        assert reloaded3.voice.tts_auto_speak is True
+        bridge.setTtsAutoSpeak(False)
+        bridge.stopSpeaking()
+
+        bridge.saveMemoryNote("user", "city", "Dhaka")
+        assert bridge.memoriesModel.rowCount() == 1
+        bridge.deleteMemoryNote("user", "city")
+        assert bridge.memoriesModel.rowCount() == 0
+
+        first_conv_id = bridge.activeConversationId
+        assert first_conv_id > 0
+        bridge.newConversation()
+        assert bridge.activeConversationId != first_conv_id
+        assert bridge.hasMessages is False
+        bridge.selectConversation(first_conv_id)
+        assert bridge.activeConversationId == first_conv_id
+        assert bridge.hasMessages is True
+        bridge.deleteConversation(first_conv_id)
+        assert bridge.conversationsModel.rowCount() == 1
     finally:
         bridge.shutdown()
         prime_app.shutdown()

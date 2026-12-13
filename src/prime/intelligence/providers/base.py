@@ -32,7 +32,6 @@ class ModelSpec:
     quantization: str
     estimated_ram_mb: int
     max_context_tokens: int
-    supports_bangla: bool = True
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,8 +44,11 @@ class ChatMessage:
 class GenerationRequest:
     messages: tuple[ChatMessage, ...]
     max_tokens: int = 512
-    temperature: float = 0.4
+    temperature: float = 0.6
     top_p: float = 0.9
+    min_p: float = 0.05
+    repetition_penalty: float = 1.12
+    repetition_context_size: int = 64
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,7 +84,6 @@ DEFAULT_M1_PROFILES: dict[MemoryProfile, ModelSpec] = {
         quantization="4bit",
         estimated_ram_mb=1400,
         max_context_tokens=4096,
-        supports_bangla=True,
     ),
     MemoryProfile.BALANCED: ModelSpec(
         model_id="qwen2.5-3b-4bit",
@@ -90,7 +91,6 @@ DEFAULT_M1_PROFILES: dict[MemoryProfile, ModelSpec] = {
         quantization="4bit",
         estimated_ram_mb=2450,
         max_context_tokens=4096,
-        supports_bangla=True,
     ),
     MemoryProfile.HEAVY: ModelSpec(
         model_id="7b-4bit-local",
@@ -98,7 +98,6 @@ DEFAULT_M1_PROFILES: dict[MemoryProfile, ModelSpec] = {
         quantization="4bit",
         estimated_ram_mb=4900,
         max_context_tokens=2048,
-        supports_bangla=True,
     ),
 }
 

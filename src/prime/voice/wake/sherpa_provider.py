@@ -194,7 +194,11 @@ class SherpaWakeWordEngine:
 
     def reset(self) -> None:
         with self._lock:
-            if self._kws is not None and self._stream is not None:
+            if (
+                self._kws is not None
+                and self._stream is not None
+                and hasattr(self._kws, "reset_stream")
+            ):
                 self._kws.reset_stream(self._stream)
 
     def unload(self) -> None:

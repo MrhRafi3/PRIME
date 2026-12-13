@@ -1,0 +1,129 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://prime.local/schema/training-record-1.0.0.json",
+  "title": "PRIME Synthetic Training Record",
+  "version": "1.0.0",
+  "description": "Versioned JSONL schema for PRIME synthetic training and evaluation records. Generated exclusively by the Nemotron teacher for development-time LoRA fine-tuning of the local Qwen student.",
+  "type": "object",
+  "required": ["id", "category", "system", "conversation", "quality_score", "synthetic", "teacher_model", "student_model", "metadata"],
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^syn-[a-z0-9-]+$",
+      "description": "Globally unique record ID. Training records use 'train-' prefix; evaluation records use 'eval-' prefix."
+    },
+    "category": {
+      "type": "string",
+      "enum": [
+        "instruction_following",
+        "multi_step_reasoning",
+        "task_planning",
+        "personal_assistant",
+        "memory_aware",
+        "tool_selection",
+        "permission_aware",
+        "error_recovery",
+        "context_management",
+        "prime_personality"
+      ],
+      "description": "Training category. Must match one of the ten PRIME training categories."
+    },
+    "system": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4000,
+      "description": "PRIME system prompt text injected into the training conversation. Must be English-only and match PRIME's behavior rules."
+    },
+    "conversation": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 20,
+      "description": "Alternating user/assistant messages. Must start with 'user' and end with 'assistant'. Maps directly to mlx-lm ChatDataset 'messages' format.",
+      "items": {
+        "type": "object",
+        "required": ["role", "content"],
+        "additionalProperties": false,
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": ["user", "assistant"],
+            "description": "Message role. Must alternate: user, assistant, user, assistant..."
+          },
+          "content": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8000,
+            "description": "Message content. No PII, no credentials, no synthetic personal facts about real people."
+          }
+        }
+      }
+    },
+    "quality_score": {
+      "type": "number",
+      "minimum": 0.0,
+      "maximum": 1.0,
+      "description": "Curated quality score from 0.0 to 1.0. Records below 0.90 are rejected."
+    },
+    "synthetic": {
+      "type": "boolean",
+      "const": true,
+      "description": "Must be true. All records are synthetic; no real user data is permitted."
+    },
+    "teacher_model": {
+      "type": "string",
+      "const": "nvidia/nemotron-3.5-super-vl-120b-a12b",
+      "description": "Teacher model used for generation. Development-time only; not used at PRIME runtime."
+    },
+    "student_model": {
+      "type": "string",
+      "const": "qwen2.5-1.5b-4bit",
+      "description": "Target student model for LoRA fine-tuning."
+    },
+    "metadata": {
+      "type": "object",
+      "required": ["difficulty", "requires_tool", "requires_confirmation", "tags", "generated_at"],
+      "additionalProperties": false,
+      "properties": {
+        "difficulty": {
+          "type": "string",
+          "enum": ["easy", "medium", "hard"],
+          "description": "Estimated difficulty level."
+        },
+        "requires_tool": {
+          "type": "boolean",
+          "description": "Whether the record references a PRIME system tool."
+        },
+        "requires_confirmation": {
+          "type": "boolean",
+          "description": "Whether the assistant response requests user confirmation (Tier 2 actions)."
+        },
+        "estimated_input_tokens": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Estimated token count for system + conversation input."
+        },
+        "estimated_output_tokens": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Estimated token count for assistant output."
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 50
+          },
+          "maxItems": 10,
+          "description": "Searchable tags for the record."
+        },
+        "generated_at": {
+          "type": "string",
+          "format": "date-time",
+          "description": "ISO 8601 UTC timestamp of record generation. Must be a real timestamp, not a fixed placeholder."
+        }
+      }
+    }
+  }
+}

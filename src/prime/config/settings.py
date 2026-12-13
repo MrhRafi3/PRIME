@@ -31,7 +31,6 @@ class MemoryProfile(StrEnum):
 
 
 class LanguageMode(StrEnum):
-    BANGLA_ENGLISH = "bn-en"
     ENGLISH = "en"
 
 
@@ -124,6 +123,10 @@ class StorageConfig:
     def wake_models_dir(self) -> Path:
         return self.models_dir / "wake"
 
+    @property
+    def tts_models_dir(self) -> Path:
+        return self.models_dir / "tts"
+
 
 @dataclass(frozen=True, slots=True)
 class LoggingConfig:
@@ -198,21 +201,15 @@ class ActivationConfig:
 @dataclass(frozen=True, slots=True)
 class HardwareAIConfig:
     memory_profile: MemoryProfile = MemoryProfile.BALANCED
-    language_mode: LanguageMode = LanguageMode.BANGLA_ENGLISH
+    language_mode: LanguageMode = LanguageMode.ENGLISH
     local_only: bool = True
     max_context_tokens: int = 4096
     idle_unload_seconds: int = 300
-    selected_model_slug: str = "qwen2.5-1.5b-4bit"
+    selected_model_slug: str = "qwen3-1.7b-4bit"
     memory_budget_mb: int = 3200
     max_generation_tokens: int = 512
     auto_load_model: bool = False
-    # Hybrid cloud opt-in (additive; local_only remains True for the MLX path).
-    cloud_enabled: bool = False
-    cloud_provider: str = "nemotron"
-    cloud_api_key_env: str = "PRIME_NEMOTRON_API_KEY"
-    cloud_base_url: str | None = None
-    cloud_cooldown_seconds: int = 300
-    cloud_timeout_seconds: int = 30
+    ui_theme: str = "light"
     # Orb appearance (user-customizable holographic orb)
     orb_brightness: float = 1.0
     orb_animation_intensity: float = 1.0
@@ -231,10 +228,10 @@ class HardwareAIConfig:
             raise ConfigError("memory_budget_mb must be between 512 and 6144 for M1 8GB safety.")
         if self.max_generation_tokens < 32 or self.max_generation_tokens > 2048:
             raise ConfigError("max_generation_tokens must be between 32 and 2048.")
-        if self.cloud_cooldown_seconds < 30:
-            raise ConfigError("cloud_cooldown_seconds must be >= 30.")
-        if self.cloud_timeout_seconds < 5:
-            raise ConfigError("cloud_timeout_seconds must be >= 5.")
+        normalized_theme = self.ui_theme.strip().lower()
+        if normalized_theme not in {"dark", "light"}:
+            raise ConfigError(f"ui_theme must be 'dark' or 'light', got {self.ui_theme!r}.")
+        object.__setattr__(self, "ui_theme", normalized_theme)
         if self.orb_brightness < 0.0 or self.orb_brightness > 2.0:
             raise ConfigError("orb_brightness must be between 0.0 and 2.0.")
         if self.orb_animation_intensity < 0.0 or self.orb_animation_intensity > 2.0:
@@ -261,20 +258,39 @@ class SecurityConfig:
             raise ConfigError("Tier 2 confirmation cannot be globally disabled.")
 
 
+_VALID_TTS_ENGINES = frozenset({"kokoro", "avspeech"})
+_VALID_TTS_GENDERS = frozenset({"male", "female"})
+
+
 @dataclass(frozen=True, slots=True)
 class VoiceConfig:
     stt_model_slug: str = "whisper-small-q5_1"
     tts_enabled: bool = True
-    tts_english_voice: str = "Daniel"
-    tts_bangla_voice: str = "Piya"
-    tts_rate: float = 0.5
+    tts_auto_speak: bool = False
+    tts_engine: str = "kokoro"
+    tts_gender: str = "male"
+    tts_voice: str = "am_michael"
+    tts_speed: float = 1.0
     tts_volume: float = 0.9
 
     def __post_init__(self) -> None:
         if not self.stt_model_slug.strip():
             raise ConfigError("stt_model_slug cannot be empty.")
-        if self.tts_rate < 0.1 or self.tts_rate > 1.0:
-            raise ConfigError("tts_rate must be between 0.1 and 1.0.")
+        engine = self.tts_engine.strip().lower()
+        if engine not in _VALID_TTS_ENGINES:
+            raise ConfigError(
+                f"tts_engine must be 'kokoro' or 'avspeech', got {self.tts_engine!r}."
+            )
+        object.__setattr__(self, "tts_engine", engine)
+        gender = self.tts_gender.strip().lower()
+        if gender not in _VALID_TTS_GENDERS:
+            raise ConfigError(f"tts_gender must be 'male' or 'female', got {self.tts_gender!r}.")
+        object.__setattr__(self, "tts_gender", gender)
+        if not self.tts_voice.strip():
+            raise ConfigError("tts_voice cannot be empty.")
+        object.__setattr__(self, "tts_voice", self.tts_voice.strip())
+        if self.tts_speed < 0.5 or self.tts_speed > 2.0:
+            raise ConfigError("tts_speed must be between 0.5 and 2.0.")
         if self.tts_volume < 0.0 or self.tts_volume > 1.0:
             raise ConfigError("tts_volume must be between 0.0 and 1.0.")
 
@@ -333,9 +349,11 @@ class PrimeConfig:
             "voice": {
                 "stt_model_slug": self.voice.stt_model_slug,
                 "tts_enabled": self.voice.tts_enabled,
-                "tts_english_voice": self.voice.tts_english_voice,
-                "tts_bangla_voice": self.voice.tts_bangla_voice,
-                "tts_rate": self.voice.tts_rate,
+                "tts_auto_speak": self.voice.tts_auto_speak,
+                "tts_engine": self.voice.tts_engine,
+                "tts_gender": self.voice.tts_gender,
+                "tts_voice": self.voice.tts_voice,
+                "tts_speed": self.voice.tts_speed,
                 "tts_volume": self.voice.tts_volume,
             },
             "ai": {
@@ -348,16 +366,7 @@ class PrimeConfig:
                 "memory_budget_mb": self.ai.memory_budget_mb,
                 "max_generation_tokens": self.ai.max_generation_tokens,
                 "auto_load_model": self.ai.auto_load_model,
-                "cloud_enabled": self.ai.cloud_enabled,
-                "cloud_provider": self.ai.cloud_provider,
-                "cloud_api_key_env": self.ai.cloud_api_key_env,
-                "cloud_base_url": self.ai.cloud_base_url,
-                "cloud_cooldown_seconds": self.ai.cloud_cooldown_seconds,
-                "cloud_timeout_seconds": self.ai.cloud_timeout_seconds,
-                # Whether an API key is present in the environment (never the key itself).
-                "cloud_api_key_configured": bool(
-                    os.environ.get(self.ai.cloud_api_key_env, "").strip()
-                ),
+                "ui_theme": self.ai.ui_theme,
                 # Orb appearance settings
                 "orb_brightness": self.ai.orb_brightness,
                 "orb_animation_intensity": self.ai.orb_animation_intensity,
@@ -513,6 +522,19 @@ def load_config(
     )
 
     voice_sec = _merge_section(file_data, "voice")
+    legacy_voice = str(voice_sec.get("tts_english_voice") or "").strip()
+    raw_voice = str(voice_sec.get("tts_voice") or legacy_voice or "am_michael").strip()
+    raw_engine = str(voice_sec.get("tts_engine") or "").strip().lower()
+    if not raw_engine:
+        raw_engine = "avspeech" if legacy_voice and not voice_sec.get("tts_voice") else "kokoro"
+    if "tts_speed" in voice_sec:
+        raw_speed = _parse_float(voice_sec["tts_speed"], "voice.tts_speed", 0.5)
+    elif "tts_rate" in voice_sec:
+        legacy_rate = _parse_float(voice_sec["tts_rate"], "voice.tts_rate", 0.1)
+        raw_speed = round(max(0.5, min(2.0, legacy_rate * 2.0)), 2)
+    else:
+        raw_speed = 1.0
+
     voice_cfg = VoiceConfig(
         stt_model_slug=str(
             environ.get("PRIME_STT_MODEL_SLUG")
@@ -520,9 +542,11 @@ def load_config(
             or "whisper-small-q5_1"
         ).strip(),
         tts_enabled=_parse_bool(voice_sec.get("tts_enabled", True), "voice.tts_enabled"),
-        tts_english_voice=str(voice_sec.get("tts_english_voice", "Daniel")).strip() or "Daniel",
-        tts_bangla_voice=str(voice_sec.get("tts_bangla_voice", "Piya")).strip() or "Piya",
-        tts_rate=_parse_float(voice_sec.get("tts_rate", 0.5), "voice.tts_rate", 0.1),
+        tts_auto_speak=_parse_bool(voice_sec.get("tts_auto_speak", False), "voice.tts_auto_speak"),
+        tts_engine=raw_engine,
+        tts_gender=str(voice_sec.get("tts_gender", "male")).strip().lower() or "male",
+        tts_voice=raw_voice or "am_michael",
+        tts_speed=raw_speed,
         tts_volume=_parse_float(voice_sec.get("tts_volume", 0.9), "voice.tts_volume", 0.0),
     )
 
@@ -535,9 +559,13 @@ def load_config(
     except ValueError as exc:
         raise ConfigError(f"Invalid memory profile: {profile_raw!r}") from exc
 
-    lang_raw = str(environ.get("PRIME_LANGUAGE_MODE") or ai_sec.get("language_mode") or "bn-en")
+    lang_raw = str(environ.get("PRIME_LANGUAGE_MODE") or ai_sec.get("language_mode") or "en")
+    normalized_lang = lang_raw.strip().lower()
+    # Migrate legacy bilingual settings safely to English-only.
+    if normalized_lang in {"bn-en", "bn", "bangla"}:
+        normalized_lang = "en"
     try:
-        language = LanguageMode(lang_raw.strip().lower())
+        language = LanguageMode(normalized_lang)
     except ValueError as exc:
         raise ConfigError(f"Invalid language mode: {lang_raw!r}") from exc
 
@@ -547,12 +575,6 @@ def load_config(
         MemoryProfile.BALANCED: 3200,
         MemoryProfile.HEAVY: 5200,
     }
-    cloud_cooldown_default = _parse_int(
-        ai_sec.get("cloud_cooldown_seconds", 300), "ai.cloud_cooldown_seconds", 30
-    )
-    cloud_timeout_default = _parse_float(
-        ai_sec.get("cloud_timeout_seconds", 30), "ai.cloud_timeout_seconds", 5.0
-    )
     ai_cfg = HardwareAIConfig(
         memory_profile=profile,
         language_mode=language,
@@ -566,7 +588,7 @@ def load_config(
         selected_model_slug=str(
             environ.get("PRIME_MODEL_SLUG")
             or ai_sec.get("selected_model_slug")
-            or "qwen2.5-1.5b-4bit"
+            or "qwen3-1.7b-4bit"
         ).strip(),
         memory_budget_mb=_parse_int(
             ai_sec.get("memory_budget_mb", budget_defaults[profile]), "ai.memory_budget_mb", 512
@@ -575,34 +597,7 @@ def load_config(
             ai_sec.get("max_generation_tokens", 512), "ai.max_generation_tokens", 32
         ),
         auto_load_model=_parse_bool(ai_sec.get("auto_load_model", False), "ai.auto_load_model"),
-        cloud_enabled=_parse_bool(
-            environ.get("PRIME_CLOUD_ENABLED")
-            or ai_sec.get("cloud_enabled", False),
-            "ai.cloud_enabled",
-        ),
-        cloud_provider=str(
-            environ.get("PRIME_CLOUD_PROVIDER") or ai_sec.get("cloud_provider") or "nemotron"
-        ).strip(),
-        cloud_api_key_env=str(
-            environ.get("PRIME_CLOUD_API_KEY_ENV")
-            or ai_sec.get("cloud_api_key_env")
-            or "PRIME_NEMOTRON_API_KEY"
-        ).strip(),
-        cloud_base_url=str(
-            environ.get("PRIME_CLOUD_BASE_URL") or ai_sec.get("cloud_base_url") or ""
-        ).strip() or None,
-        cloud_cooldown_seconds=_parse_int(
-            environ.get("PRIME_CLOUD_COOLDOWN_SECONDS")
-            or ai_sec.get("cloud_cooldown_seconds", cloud_cooldown_default),
-            "ai.cloud_cooldown_seconds",
-            30,
-        ),
-        cloud_timeout_seconds=_parse_int(
-            environ.get("PRIME_CLOUD_TIMEOUT_SECONDS")
-            or ai_sec.get("cloud_timeout_seconds", cloud_timeout_default),
-            "ai.cloud_timeout_seconds",
-            5,
-        ),
+        ui_theme=str(environ.get("PRIME_UI_THEME") or ai_sec.get("ui_theme") or "light").strip(),
         orb_brightness=_parse_float(
             environ.get("PRIME_ORB_BRIGHTNESS") or ai_sec.get("orb_brightness", 1.0),
             "ai.orb_brightness",
@@ -728,9 +723,11 @@ def save_config_toml(config: PrimeConfig, path: Path | None = None) -> Path:
         "[voice]",
         f"stt_model_slug = {_toml_quote(config.voice.stt_model_slug)}",
         f"tts_enabled = {'true' if config.voice.tts_enabled else 'false'}",
-        f"tts_english_voice = {_toml_quote(config.voice.tts_english_voice)}",
-        f"tts_bangla_voice = {_toml_quote(config.voice.tts_bangla_voice)}",
-        f"tts_rate = {config.voice.tts_rate}",
+        f"tts_auto_speak = {'true' if config.voice.tts_auto_speak else 'false'}",
+        f"tts_engine = {_toml_quote(config.voice.tts_engine)}",
+        f"tts_gender = {_toml_quote(config.voice.tts_gender)}",
+        f"tts_voice = {_toml_quote(config.voice.tts_voice)}",
+        f"tts_speed = {config.voice.tts_speed}",
         f"tts_volume = {config.voice.tts_volume}",
         "",
         "[ai]",
@@ -743,18 +740,7 @@ def save_config_toml(config: PrimeConfig, path: Path | None = None) -> Path:
         f"memory_budget_mb = {config.ai.memory_budget_mb}",
         f"max_generation_tokens = {config.ai.max_generation_tokens}",
         f"auto_load_model = {'true' if config.ai.auto_load_model else 'false'}",
-        "",
-        # Hybrid cloud opt-in (additive; local_only remains True for the MLX path).
-        f"cloud_enabled = {'true' if config.ai.cloud_enabled else 'false'}",
-        f"cloud_provider = {_toml_quote(config.ai.cloud_provider)}",
-        f"cloud_api_key_env = {_toml_quote(config.ai.cloud_api_key_env)}",
-        (
-            f"cloud_base_url = {_toml_quote(config.ai.cloud_base_url)}"
-            if config.ai.cloud_base_url
-            else "cloud_base_url = \"\""
-        ),
-        f"cloud_cooldown_seconds = {config.ai.cloud_cooldown_seconds}",
-        f"cloud_timeout_seconds = {config.ai.cloud_timeout_seconds}",
+        f"ui_theme = {_toml_quote(config.ai.ui_theme)}",
         "",
         # Orb appearance settings
         f"orb_brightness = {config.ai.orb_brightness}",

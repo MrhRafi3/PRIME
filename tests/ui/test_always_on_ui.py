@@ -158,14 +158,14 @@ def test_phase06_qml_loads_zero_warnings_and_standby_mute_controls(tmp_path: Pat
 
         # Save Phase 06 settings without touching system LaunchAgent
         bridge.savePhase06Preferences(
-            LanguageMode.BANGLA_ENGLISH.value,
+            LanguageMode.ENGLISH.value,
             MemoryProfile.ECO.value,
             True,
             "qwen2.5-1.5b-4bit",
             "whisper-small-q5_1",
             True,
             "Daniel",
-            0.55,
+            1.1,
             0.85,
             True,
             0.25,

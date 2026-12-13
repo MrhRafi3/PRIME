@@ -11,6 +11,7 @@ from pathlib import Path
 import numpy as np
 
 from prime.config.settings import (
+    _PROFILE_CTX_DEFAULTS,
     ActivationConfig,
     HardwareAIConfig,
     LanguageMode,
@@ -23,16 +24,21 @@ from prime.config.settings import (
 from prime.core.events import AssistantState, EventBus
 from prime.intelligence.context.assembler import ContextAssembler
 from prime.intelligence.generation.service import GenerationConfig
+from prime.intelligence.memory.schema import (
+    ConversationRecord,
+    MemoryEntry,
+    MessageRecord,
+)
 from prime.intelligence.memory.store import MemoryStore
 from prime.intelligence.models.registry import ModelRegistry
 from prime.intelligence.providers.base import LLMProvider, StreamChunk
+from prime.intelligence.providers.mlx_provider import MLXProvider
 from prime.intelligence.runtime.manager import (
     LocalAIRuntime,
     RuntimeSnapshot,
     RuntimeState,
     default_budget_for_profile,
 )
-from prime.intelligence.runtime.router import LLMRouter
 from prime.logging.logger import configure_logging, log_event
 from prime.plugins.contracts import PluginRegistry
 from prime.security.manager import SecurityManager
@@ -116,18 +122,7 @@ class PrimeApp:
         )
         self.plugins = PluginRegistry(config.security)
         self._model_registry = model_registry or ModelRegistry(config.storage.models_dir)
-        if llm_provider is not None:
-            self._llm_provider: LLMProvider = llm_provider
-        else:
-            self._llm_provider = LLMRouter(
-                self._model_registry,
-                cloud_enabled=config.ai.cloud_enabled,
-                cloud_api_key_env=config.ai.cloud_api_key_env,
-                cloud_base_url=config.ai.cloud_base_url,
-                cloud_model=config.ai.cloud_provider,
-                cloud_timeout_seconds=float(config.ai.cloud_timeout_seconds),
-                cloud_cooldown_seconds=config.ai.cloud_cooldown_seconds,
-            )
+        self._llm_provider: LLMProvider = llm_provider or MLXProvider()
         self.runtime = LocalAIRuntime(
             self._model_registry,
             self._llm_provider,
@@ -166,6 +161,7 @@ class PrimeApp:
             self._stt_registry,
             activation_config=config.activation,
             wake_registry=self._wake_registry,
+            tts_models_dir=config.storage.tts_models_dir,
             double_clap_enabled=config.activation.double_clap_enabled,
             clap_threshold=config.activation.clap_threshold,
             clap_min_interval_s=config.activation.clap_min_interval_s,
@@ -184,6 +180,45 @@ class PrimeApp:
     @property
     def active_conversation_id(self) -> int | None:
         return self._active_conversation_id
+
+    def list_conversations(self, *, limit: int = 50) -> list[ConversationRecord]:
+        return self.memory.list_conversations(limit=limit)
+
+    def create_new_conversation(self, title: str = "New Session") -> ConversationRecord:
+        conv = self.memory.create_conversation(title)
+        self._active_conversation_id = conv.id
+        self.events.publish("conversation.changed", {"conversation_id": conv.id})
+        return conv
+
+    def select_conversation(self, conversation_id: int) -> list[MessageRecord]:
+        self._active_conversation_id = conversation_id
+        messages = self.memory.get_messages(conversation_id, limit=100)
+        self.events.publish("conversation.changed", {"conversation_id": conversation_id})
+        return messages
+
+    def delete_conversation(self, conversation_id: int) -> bool:
+        deleted = self.memory.delete_conversation(conversation_id)
+        if deleted and self._active_conversation_id == conversation_id:
+            self._active_conversation_id = None
+        if deleted:
+            self.events.publish(
+                "conversation.changed", {"conversation_id": self._active_conversation_id}
+            )
+        return deleted
+
+    def list_memory_notes(self, *, limit: int = 100) -> list[MemoryEntry]:
+        return self.memory.list_memories(limit=limit)
+
+    def save_memory_note(self, category: str, key: str, content: str) -> MemoryEntry:
+        entry = self.memory.upsert_memory(category, key, content)
+        self.events.publish("memory.changed", {"key": entry.key})
+        return entry
+
+    def delete_memory_note(self, category: str, key: str) -> bool:
+        deleted = self.memory.delete_memory(category, key)
+        if deleted:
+            self.events.publish("memory.changed", {"key": key})
+        return deleted
 
     def get_runtime_snapshot(self) -> RuntimeSnapshot:
         return self.runtime.snapshot()
@@ -272,7 +307,27 @@ class PrimeApp:
         self.events.publish("activation.changed", {"standby_mode": HubMode.OFF.value})
 
     def set_privacy_muted(self, muted: bool, *, persist: bool = True) -> PrimeConfig:
-        new_cfg = self.update_settings(privacy_muted=bool(muted), persist=persist)
+        vsnap_before = self.voice.status()
+        new_cfg = self.update_settings(
+            privacy_muted=bool(muted),
+            always_on_opted_in=(
+                True
+                if vsnap_before.always_on_opted_in and not self.config.activation.always_on_opted_in
+                else None
+            ),
+            wake_word_enabled=(
+                True
+                if vsnap_before.wake_word_enabled and not self.config.activation.wake_word_enabled
+                else None
+            ),
+            background_mic_enabled=(
+                True
+                if vsnap_before.background_mic_enabled
+                and not self.config.activation.background_mic_enabled
+                else None
+            ),
+            persist=persist,
+        )
         if bool(muted):
             self._set_state(AssistantState.SUSPENDED)
         elif (
@@ -311,6 +366,12 @@ class PrimeApp:
             )
             return result
         finally:
+            if (
+                self.voice.monitor_hub.mode == HubMode.LISTENING_HANDSFREE
+                and self.voice.status().background_mic_enabled
+                and not self.voice.status().privacy_muted
+            ):
+                self.voice.monitor_hub.start_standby()
             if self.state == AssistantState.TRANSCRIBING:
                 self._set_state(self._rest_state())
 
@@ -340,6 +401,8 @@ class PrimeApp:
             if self.voice.stt_provider.is_loaded:
                 self.voice.unload_stt()
                 unloaded_stt = True
+            if self.voice.tts_manager.is_kokoro_loaded:
+                self.voice.unload_tts()
             if unloaded_llm or unloaded_stt:
                 log_event(
                     self.logger,
@@ -376,6 +439,12 @@ class PrimeApp:
             )
             return result
         finally:
+            if (
+                self.voice.monitor_hub.mode == HubMode.LISTENING_HANDSFREE
+                and self.voice.status().background_mic_enabled
+                and not self.voice.status().privacy_muted
+            ):
+                self.voice.monitor_hub.start_standby()
             if self.state == AssistantState.TRANSCRIBING:
                 self._set_state(self._rest_state())
 
@@ -397,9 +466,15 @@ class PrimeApp:
         self,
         text: str,
         *,
+        force: bool = False,
         on_finished: Callable[[], None] | None = None,
+        blocking: bool = False,
     ) -> bool:
         if self.state == AssistantState.STOPPED:
+            return False
+        if not self.config.voice.tts_enabled:
+            return False
+        if not force and not self.config.voice.tts_auto_speak:
             return False
         self._touch_activity()
 
@@ -413,7 +488,29 @@ class PrimeApp:
             text,
             language_mode=self.config.ai.language_mode,
             on_finished=_done,
+            blocking=blocking,
         )
+        if started:
+            self._set_state(AssistantState.SPEAKING)
+        return started
+
+    def preview_voice(
+        self,
+        *,
+        on_finished: Callable[[], None] | None = None,
+        blocking: bool = False,
+    ) -> bool:
+        if self.state == AssistantState.STOPPED or not self.config.voice.tts_enabled:
+            return False
+        self._touch_activity()
+
+        def _done() -> None:
+            if self.state == AssistantState.SPEAKING:
+                self._set_state(self._rest_state())
+            if on_finished is not None:
+                on_finished()
+
+        started = self.voice.preview_voice(on_finished=_done, blocking=blocking)
         if started:
             self._set_state(AssistantState.SPEAKING)
         return started
@@ -474,8 +571,19 @@ class PrimeApp:
             )
 
         if self._active_conversation_id is None:
-            conv = self.memory.create_conversation("Desktop Session")
+            auto_title = cleaned[:45].rstrip() + ("..." if len(cleaned) > 45 else "")
+            conv = self.memory.create_conversation(auto_title or "Desktop Session")
             self._active_conversation_id = conv.id
+            self.events.publish("conversation.changed", {"conversation_id": conv.id})
+        else:
+            existing = self.memory.get_messages(self._active_conversation_id, limit=1)
+            if not existing:
+                auto_title = cleaned[:45].rstrip() + ("..." if len(cleaned) > 45 else "")
+                if auto_title:
+                    self.memory.rename_conversation(self._active_conversation_id, auto_title)
+                    self.events.publish(
+                        "conversation.changed", {"conversation_id": self._active_conversation_id}
+                    )
 
         self._touch_activity()
         # Assemble bounded multi-turn context BEFORE inserting the new user message
@@ -568,16 +676,19 @@ class PrimeApp:
         selected_model_slug: str | None = None,
         stt_model_slug: str | None = None,
         tts_enabled: bool | None = None,
-        tts_english_voice: str | None = None,
-        tts_bangla_voice: str | None = None,
-        tts_rate: float | None = None,
+        tts_auto_speak: bool | None = None,
+        tts_engine: str | None = None,
+        tts_gender: str | None = None,
+        tts_voice: str | None = None,
+        tts_speed: float | None = None,
         tts_volume: float | None = None,
-        cloud_enabled: bool | None = None,
-        cloud_provider: str | None = None,
-        cloud_api_key_env: str | None = None,
-        cloud_base_url: str | None = None,
-        cloud_cooldown_seconds: int | None = None,
-        cloud_timeout_seconds: int | None = None,
+        auto_load_model: bool | None = None,
+        ui_theme: str | None = None,
+        orb_brightness: float | None = None,
+        orb_animation_intensity: float | None = None,
+        orb_particle_visibility: bool | None = None,
+        orb_animation_speed: float | None = None,
+        orb_glow_intensity: float | None = None,
         persist: bool = True,
     ) -> PrimeConfig:
         """Update supported settings safely and optionally persist to config.toml."""
@@ -641,34 +752,31 @@ class PrimeApp:
             )
 
         new_ai = self.config.ai
-        if (
-            language_mode is not None
-            or memory_profile is not None
-            or selected_model_slug is not None
-            or idle_unload_seconds is not None
-            or cloud_enabled is not None
-            or cloud_provider is not None
-            or cloud_api_key_env is not None
-            or cloud_base_url is not None
-            or cloud_cooldown_seconds is not None
-            or cloud_timeout_seconds is not None
+        if any(
+            x is not None
+            for x in (
+                language_mode,
+                memory_profile,
+                selected_model_slug,
+                idle_unload_seconds,
+                auto_load_model,
+                ui_theme,
+                orb_brightness,
+                orb_animation_intensity,
+                orb_particle_visibility,
+                orb_animation_speed,
+                orb_glow_intensity,
+            )
         ):
             new_profile = memory_profile or self.config.ai.memory_profile
-            ctx_by_profile = {
-                MemoryProfile.ECO: 2048,
-                MemoryProfile.BALANCED: 4096,
-                MemoryProfile.HEAVY: 2048,
-            }
             new_budget = default_budget_for_profile(new_profile)
             new_slug = selected_model_slug or self.config.ai.selected_model_slug
-            # Validate local model slugs against the registry; cloud slugs bypass.
-            if not self._is_cloud_slug(new_slug):
-                self._model_registry.get_spec(new_slug)
+            self._model_registry.get_spec(new_slug)
             new_ai = HardwareAIConfig(
                 memory_profile=new_profile,
                 language_mode=language_mode or self.config.ai.language_mode,
                 local_only=True,
-                max_context_tokens=ctx_by_profile[new_profile],
+                max_context_tokens=_PROFILE_CTX_DEFAULTS[new_profile],
                 idle_unload_seconds=(
                     self.config.ai.idle_unload_seconds
                     if idle_unload_seconds is None
@@ -677,60 +785,59 @@ class PrimeApp:
                 selected_model_slug=new_slug,
                 memory_budget_mb=new_budget,
                 max_generation_tokens=self.config.ai.max_generation_tokens,
-                auto_load_model=self.config.ai.auto_load_model,
-                cloud_enabled=(
-                    self.config.ai.cloud_enabled if cloud_enabled is None else bool(cloud_enabled)
+                auto_load_model=(
+                    self.config.ai.auto_load_model
+                    if auto_load_model is None
+                    else bool(auto_load_model)
                 ),
-                cloud_provider=(
-                    self.config.ai.cloud_provider
-                    if cloud_provider is None
-                    else str(cloud_provider).strip()
+                ui_theme=(
+                    self.config.ai.ui_theme if ui_theme is None else str(ui_theme).strip().lower()
                 ),
-                cloud_api_key_env=(
-                    self.config.ai.cloud_api_key_env
-                    if cloud_api_key_env is None
-                    else str(cloud_api_key_env).strip()
+                orb_brightness=(
+                    self.config.ai.orb_brightness
+                    if orb_brightness is None
+                    else float(orb_brightness)
                 ),
-                cloud_base_url=(
-                    self.config.ai.cloud_base_url
-                    if cloud_base_url is None
-                    else (str(cloud_base_url).strip() or None)
+                orb_animation_intensity=(
+                    self.config.ai.orb_animation_intensity
+                    if orb_animation_intensity is None
+                    else float(orb_animation_intensity)
                 ),
-                cloud_cooldown_seconds=(
-                    self.config.ai.cloud_cooldown_seconds
-                    if cloud_cooldown_seconds is None
-                    else int(cloud_cooldown_seconds)
+                orb_particle_visibility=(
+                    self.config.ai.orb_particle_visibility
+                    if orb_particle_visibility is None
+                    else bool(orb_particle_visibility)
                 ),
-                cloud_timeout_seconds=(
-                    self.config.ai.cloud_timeout_seconds
-                    if cloud_timeout_seconds is None
-                    else int(cloud_timeout_seconds)
+                orb_animation_speed=(
+                    self.config.ai.orb_animation_speed
+                    if orb_animation_speed is None
+                    else float(orb_animation_speed)
+                ),
+                orb_glow_intensity=(
+                    self.config.ai.orb_glow_intensity
+                    if orb_glow_intensity is None
+                    else float(orb_glow_intensity)
                 ),
             )
             self.runtime.select_model(new_slug)
             self.runtime.update_memory_budget(
                 new_budget, new_ai.max_context_tokens, new_ai.max_generation_tokens
             )
-            # Rebuild router when cloud config changes so the provider picks up new settings.
-            if (
-                cloud_enabled is not None
-                or cloud_provider is not None
-                or cloud_api_key_env is not None
-                or cloud_base_url is not None
-                or cloud_cooldown_seconds is not None
-                or cloud_timeout_seconds is not None
-            ):
-                self._rebuild_router(new_ai)
 
 
         new_voice = self.config.voice
-        if (
-            stt_model_slug is not None
-            or tts_enabled is not None
-            or tts_english_voice is not None
-            or tts_bangla_voice is not None
-            or tts_rate is not None
-            or tts_volume is not None
+        if any(
+            x is not None
+            for x in (
+                stt_model_slug,
+                tts_enabled,
+                tts_auto_speak,
+                tts_engine,
+                tts_gender,
+                tts_voice,
+                tts_speed,
+                tts_volume,
+            )
         ):
             target_stt = stt_model_slug or self.config.voice.stt_model_slug
             self._stt_registry.get_spec(target_stt)
@@ -739,9 +846,15 @@ class PrimeApp:
                 tts_enabled=(
                     self.config.voice.tts_enabled if tts_enabled is None else bool(tts_enabled)
                 ),
-                tts_english_voice=tts_english_voice or self.config.voice.tts_english_voice,
-                tts_bangla_voice=tts_bangla_voice or self.config.voice.tts_bangla_voice,
-                tts_rate=self.config.voice.tts_rate if tts_rate is None else float(tts_rate),
+                tts_auto_speak=(
+                    self.config.voice.tts_auto_speak
+                    if tts_auto_speak is None
+                    else bool(tts_auto_speak)
+                ),
+                tts_engine=tts_engine or self.config.voice.tts_engine,
+                tts_gender=tts_gender or self.config.voice.tts_gender,
+                tts_voice=tts_voice or self.config.voice.tts_voice,
+                tts_speed=self.config.voice.tts_speed if tts_speed is None else float(tts_speed),
                 tts_volume=(
                     self.config.voice.tts_volume if tts_volume is None else float(tts_volume)
                 ),
@@ -838,37 +951,3 @@ class PrimeApp:
             "assistant.state_changed",
             {"from": old_state.value, "to": new_state.value},
         )
-
-    @staticmethod
-    def _is_cloud_slug(slug: str) -> bool:
-        return slug == "nemotron" or slug.startswith("nemotron-")
-
-    def _rebuild_router(self, ai_cfg: HardwareAIConfig) -> None:
-        """Rebuild the LLMRouter when cloud configuration changes at runtime."""
-        router = LLMRouter(
-            self._model_registry,
-            cloud_enabled=ai_cfg.cloud_enabled,
-            cloud_api_key_env=ai_cfg.cloud_api_key_env,
-            cloud_base_url=ai_cfg.cloud_base_url,
-            cloud_model=ai_cfg.cloud_provider,
-            cloud_timeout_seconds=float(ai_cfg.cloud_timeout_seconds),
-            cloud_cooldown_seconds=ai_cfg.cloud_cooldown_seconds,
-        )
-        self._llm_provider = router
-        self.runtime._provider = router
-        # Re-initialize generation service on the router if a model is already loaded.
-        if self.runtime._state in {
-            RuntimeState.READY,
-            RuntimeState.THINKING,
-            RuntimeState.STREAMING_RESPONSE,
-        }:
-            from prime.intelligence.generation.service import GenerationService
-
-            self.runtime._generation = GenerationService(
-                router,
-                GenerationConfig(
-                    memory_budget_mb=ai_cfg.memory_budget_mb,
-                    max_context_tokens=ai_cfg.max_context_tokens,
-                    max_generation_tokens=ai_cfg.max_generation_tokens,
-                ),
-            )

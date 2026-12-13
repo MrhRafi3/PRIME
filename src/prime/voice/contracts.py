@@ -39,9 +39,7 @@ class ActivationSnapshot:
 
 
 class SpeechLanguage(StrEnum):
-    BANGLA = "bn"
     ENGLISH = "en"
-    AUTO_BN_EN = "bn-en"
 
 
 @dataclass(frozen=True, slots=True)

@@ -163,12 +163,12 @@ def _create_fake_local_model(models_dir: Path, slug: str) -> Path:
 @pytest.mark.unit
 def test_external_system_prompt_loader() -> None:
     prompt = load_system_prompt(
-        language_mode=LanguageMode.BANGLA_ENGLISH,
+        language_mode=LanguageMode.ENGLISH,
         notes=("Hardware: MacBook Air M1 8GB",),
     )
     assert "PRIME" in prompt
-    assert "Bangla" in prompt
-    assert "Banglish" in prompt
+    assert "English" in prompt
+    assert "Bangla" not in prompt
     assert "MacBook Air M1 8GB" in prompt
 
 

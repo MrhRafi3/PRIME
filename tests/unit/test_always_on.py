@@ -372,7 +372,7 @@ def test_prime_app_always_on_lifecycle_barge_in_revocation_and_idle_unload(
         assert app.state == AssistantState.STANDBY
 
         # 2. Simulate speaking + wake-word barge-in
-        app.speak_reply("Long spoken sentence")
+        app.speak_reply("Long spoken sentence", force=True)
         assert app.state == AssistantState.SPEAKING
         assert fake_tts.is_speaking is True
 

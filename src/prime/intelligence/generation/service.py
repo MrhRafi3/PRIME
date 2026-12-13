@@ -25,8 +25,11 @@ class GenerationConfig:
     memory_budget_mb: int = 3200
     max_context_tokens: int = 4096
     max_generation_tokens: int = 512
-    temperature: float = 0.4
+    temperature: float = 0.6
     top_p: float = 0.9
+    min_p: float = 0.05
+    repetition_penalty: float = 1.12
+    repetition_context_size: int = 64
 
 
 class GenerationService:
@@ -72,6 +75,9 @@ class GenerationService:
             max_tokens=max(1, bounded_tokens),
             temperature=self._config.temperature,
             top_p=self._config.top_p,
+            min_p=self._config.min_p,
+            repetition_penalty=self._config.repetition_penalty,
+            repetition_context_size=self._config.repetition_context_size,
         )
 
         collected: list[str] = []
